@@ -9,6 +9,7 @@ GI_TYPELIB_PATH, the library on LD_LIBRARY_PATH and a display (Xvfb is fine).
 from __future__ import annotations
 
 import base64
+import re
 
 import gi
 
@@ -432,3 +433,69 @@ def test_legacy_encodings_are_converted_both_ways():
     assert term.set_encoding("UTF-8") and term.get_encoding() is None
     term.feed_data("\r\nütf".encode())
     assert term.get_text().splitlines()[1] == "ütf"
+
+
+def _shown(columns=60):
+    term = GtkGhostty.Terminal()
+    window = Gtk.Window()
+    window.set_default_size(columns * 12, 200)
+    window.set_child(term)
+    window.present()
+    _pump(1.0)
+    return term, window
+
+
+def _underlines(term):
+    """(x, y, width) of the one-pixel lines drawn, from the render node."""
+    _pump(0.2)
+    paintable = Gtk.WidgetPaintable.new(term)
+    snapshot = Gtk.Snapshot()
+    paintable.snapshot(snapshot, term.get_width(), term.get_height())
+    text = snapshot.to_node().serialize().get_data().decode()
+    found = re.findall(r"bounds: ([\d.]+) ([\d.]+) ([\d.]+) 1;", text)
+    return [(float(x), float(y), float(w)) for x, y, w in found]
+
+
+LINKED = b"see \x1b]8;;https://example.org/x\x1b\\here\x1b]8;;\x1b\\ and https://plain.example\r\n"
+
+
+def test_an_osc8_link_is_dashed_and_its_extent_is_known():
+    term, window = _shown()
+    term.feed_data(LINKED)
+    cw = term.get_width() / term.get_columns()
+    ok, start, end = term.hyperlink_extent_at(5.5 * cw, 2)
+    assert (ok, start, end) == (True, 4, 8)
+    assert not term.hyperlink_extent_at(1, 2)[0]
+    dashes = _underlines(term)
+    assert len(dashes) > 1  # several short dashes
+    assert all(4 * cw <= x and x + w <= 8 * cw for x, _y, w in dashes)
+    window.destroy()
+
+
+def test_the_hovered_link_is_underlined_until_cleared():
+    term, window = _shown()
+    term.feed_data(LINKED)
+    cw = term.get_width() / term.get_columns()
+    term.set_hovered_link(2, 13, 33)  # the plain https://plain.example
+    solid = [line for line in _underlines(term) if line[2] >= 20 * cw - 1]
+    assert solid and solid[0][0] == 13 * cw
+    # The OSC 8 link turns solid too when it is the hovered one.
+    term.set_hovered_link(2, 4, 8)
+    lines = _underlines(term)
+    assert (4 * cw, lines[0][1], 4 * cw) in lines and len(lines) == 1
+    term.clear_hovered_link()
+    assert all(w < 4 * cw for _x, _y, w in _underlines(term))
+    window.destroy()
+
+
+def test_the_hovered_link_stays_with_its_text_when_output_scrolls():
+    term, window = _shown()
+    rows = term.get_rows()
+    ch = term.get_height() / rows
+    term.feed_data(b"\r\n" * (rows - 1) + LINKED.rstrip(b"\r\n"))  # link on the last row
+    term.set_hovered_link((rows - 0.5) * ch, 13, 33)
+    before = [line for line in _underlines(term) if line[2] > 50]
+    term.feed_data(b"\r\nnext")  # the screen scrolls up one row
+    after = [line for line in _underlines(term) if line[2] > 50]
+    assert before and after and 0 < before[0][1] - after[0][1] <= ch  # one row up
+    window.destroy()

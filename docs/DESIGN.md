@@ -32,7 +32,8 @@ adapter.
    Any transport fits: a PTY (`GtkGhosttyPty`), SSH, a serial port, a socket.
 2. **No protocol code.** If libghostty-vt has an API for it, call it. The exceptions are regex
    and case-sensitive search (libghostty's search is literal and ASCII-caseless; it is used for
-   plain searches) and plain-text URL detection (left to the embedder through `get_line_at()`).
+   plain searches) and plain-text URL detection (left to the embedder through `get_line_at()`; it shows the
+   link under the pointer with `set_hovered_link()`, which the widget draws as VTE does).
 3. **Keys go through the input method first.** A composition (dead keys, CJK) is sent as text; a
    character the input method only passes through is encoded by libghostty's key encoder, so
    programs that ask for the kitty keyboard protocol get it, with releases and repeats. Whether a
