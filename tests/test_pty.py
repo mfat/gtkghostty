@@ -98,6 +98,17 @@ def test_terminate_hangs_up_the_session():
     assert exits == [128 + 1]  # SIGHUP
 
 
+@pytest.mark.skipif(WINDOWS, reason="POSIX process groups")
+def test_terminate_right_after_spawn_is_never_lost():
+    # SIGHUP goes to the child's process group, which exists only once the
+    # child called setsid(); spawn waits for that. Lost 1 in 3 on one CPU.
+    for _ in range(20):
+        _term, pty, exits = attached(["/bin/sh", "-c", "sleep 30"])
+        pty.terminate()
+        assert pump_until(lambda: exits, 5)
+        assert exits == [128 + 1]
+
+
 @pytest.mark.skipif(WINDOWS, reason="POSIX write queue")
 def test_a_program_that_does_not_read_cannot_block_input():
     # Raw mode first: a line-mode TTY keeps only ~4 KB of an unfinished line.
