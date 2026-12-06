@@ -438,7 +438,7 @@ def test_legacy_encodings_are_converted_both_ways():
 def _shown(columns=60):
     term = GtkGhostty.Terminal()
     window = Gtk.Window()
-    window.set_default_size(columns * 12, 200)
+    window.set_default_size(columns * 12 + 5, 203)  # not whole cells, as on macOS
     window.set_child(term)
     window.present()
     _pump(1.0)
@@ -462,7 +462,7 @@ LINKED = b"see \x1b]8;;https://example.org/x\x1b\\here\x1b]8;;\x1b\\ and https:/
 def test_an_osc8_link_is_dashed_and_its_extent_is_known():
     term, window = _shown()
     term.feed_data(LINKED)
-    cw = term.get_width() / term.get_columns()
+    cw = term.get_width() // term.get_columns()  # cells are whole pixels
     ok, start, end = term.hyperlink_extent_at(5.5 * cw, 2)
     assert (ok, start, end) == (True, 4, 8)
     assert not term.hyperlink_extent_at(1, 2)[0]
@@ -475,7 +475,7 @@ def test_an_osc8_link_is_dashed_and_its_extent_is_known():
 def test_the_hovered_link_is_underlined_until_cleared():
     term, window = _shown()
     term.feed_data(LINKED)
-    cw = term.get_width() / term.get_columns()
+    cw = term.get_width() // term.get_columns()  # cells are whole pixels
     term.set_hovered_link(2, 13, 33)  # the plain https://plain.example
     solid = [line for line in _underlines(term) if line[2] >= 20 * cw - 1]
     assert solid and solid[0][0] == 13 * cw
@@ -491,11 +491,11 @@ def test_the_hovered_link_is_underlined_until_cleared():
 def test_the_hovered_link_stays_with_its_text_when_output_scrolls():
     term, window = _shown()
     rows = term.get_rows()
-    ch = term.get_height() / rows
+    ch = term.get_height() // rows
     term.feed_data(b"\r\n" * (rows - 1) + LINKED.rstrip(b"\r\n"))  # link on the last row
     term.set_hovered_link((rows - 0.5) * ch, 13, 33)
     before = [line for line in _underlines(term) if line[2] > 50]
     term.feed_data(b"\r\nnext")  # the screen scrolls up one row
     after = [line for line in _underlines(term) if line[2] > 50]
-    assert before and after and 0 < before[0][1] - after[0][1] <= ch  # one row up
+    assert before and after and before[0][1] - after[0][1] == ch  # one row up
     window.destroy()
