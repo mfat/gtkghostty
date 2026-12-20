@@ -86,6 +86,8 @@ struct _GtkGhosttyPty
 
 G_DEFINE_FINAL_TYPE (GtkGhosttyPty, gtk_ghostty_pty, G_TYPE_OBJECT)
 
+#ifndef G_OS_WIN32
+/* POSIX only: the Windows reader thread hands its output over as GBytes. */
 static void
 emit_output (GtkGhosttyPty *self, const guint8 *data, gsize length)
 {
@@ -93,6 +95,7 @@ emit_output (GtkGhosttyPty *self, const guint8 *data, gsize length)
   g_signal_emit (self, signals[SIGNAL_OUTPUT], 0, bytes);
   g_bytes_unref (bytes);
 }
+#endif
 
 static void
 maybe_emit_exited (GtkGhosttyPty *self)
