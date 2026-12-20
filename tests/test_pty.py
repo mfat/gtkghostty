@@ -129,8 +129,15 @@ def test_foreground_is_the_shell_at_its_prompt_and_the_job_while_it_runs():
     pty.write_data(b"sleep 30\n")
     assert pump_until(lambda: pty.get_foreground_pid() not in (-1, pty.get_pid()))
     job = pty.get_foreground_pid()
-    pty.write_data(b"\x03")  # Ctrl+C ends the job: back at the prompt
-    assert pump_until(lambda: pty.get_foreground_pid() == pty.get_pid())
+
+    # Ctrl+C ends the job: back at the prompt. Sent until it takes: a Ctrl+C
+    # between the shell's fork and the job's exec reaches the shell's own
+    # handler in the child, and the job runs on (bash, the macOS /bin/sh).
+    def interrupted():
+        pty.write_data(b"\x03")
+        return pump_until(lambda: pty.get_foreground_pid() == pty.get_pid(), 1.0)
+
+    assert any(interrupted() for _ in range(10))
     assert job != pty.get_pid()
     pty.terminate()
     assert pump_until(lambda: exits, 5)
