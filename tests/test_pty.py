@@ -151,6 +151,36 @@ def test_foreground_is_unknown_on_windows():
     assert pump_until(lambda: exits, 10)
 
 
+@pytest.mark.skipif(WINDOWS, reason="POSIX pseudo terminals")
+def test_open_for_a_program_started_elsewhere():
+    import subprocess
+    term = GtkGhostty.Terminal()
+    term.set_grid_size(60, 10)
+    pty, peer = GtkGhostty.Pty.open(60, 10)
+    exits = []
+    pty.connect("exited", lambda _p, status: exits.append(status))
+    pty.attach(term)
+    child = subprocess.Popen(["/bin/sh", "-c", "stty size; echo hello-from-elsewhere; exit 7"],
+                             stdin=peer, stdout=peer, stderr=peer, start_new_session=True)
+    os.close(peer)
+    pty.set_pid(child.pid)
+    assert pty.get_pid() == child.pid
+    assert pump_until(lambda: child.poll() is not None, 10)
+    assert pump_until(lambda: "hello-from-elsewhere" in term.get_text(), 5)
+    assert exits == []                   # the caller says when it ended
+    pty.child_exited(child.returncode)
+    assert pump_until(lambda: exits, 5)
+    assert exits == [7]
+    assert "10 60" in term.get_text()    # the program saw the pty's size
+    assert not pty.is_running()
+
+
+@pytest.mark.skipif(not WINDOWS, reason="Windows has no pseudo console without a program")
+def test_open_is_not_available_on_windows():
+    with pytest.raises(GLib.Error):
+        GtkGhostty.Pty.open(60, 10)
+
+
 def test_missing_program_is_reported():
     if WINDOWS:
         with pytest.raises(GLib.Error):

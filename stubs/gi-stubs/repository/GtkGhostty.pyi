@@ -18,12 +18,16 @@ class OptionAsAlt(GObject.GEnum):
 class Pty(GObject.Object):
     def __init__(self, **properties: typing.Any) -> None: ...
     @staticmethod
+    def open(columns: int, rows: int) -> typing.Tuple[Pty, int]: """A pseudo terminal for a program the caller starts some other way: for example on the host, from a Flatpak sandbox (Flatpak's HostCommand, with peer_fd as the program's standard input, output and error). Raises GLib.Error on failure."""
+    @staticmethod
     def spawn(argv: typing.Sequence[str], envp: typing.Optional[typing.Sequence[str]], cwd: typing.Optional[str], columns: int, rows: int) -> Pty: """Starts argv on a new pseudo terminal. Connect the Pty 'output' signal and the Pty 'exited' signal, or call attach(). Raises GLib.Error on failure."""
     def attach(self, terminal: Terminal) -> None: """Feeds the program's output to terminal and writes the terminal's input and replies back; resizes follow the terminal. On Windows the terminal is also set to the legacy keyboard and to keep its history on resize, as ConPTY needs. The connections end when either object is finalized."""
+    def child_exited(self, status: int) -> None: """The program the caller started on the terminal side has exited. the Pty 'exited' signal is emitted after the output still buffered."""
     def get_foreground_pid(self) -> int: """The process group in the foreground of the pseudo terminal: the program's own (get_pid(), since it leads its session) while it waits at a prompt, another while a shell runs a job. Applications compare the two to ask before closing a terminal that is busy."""
     def get_pid(self) -> int: ...
     def is_running(self) -> bool: ...
     def resize(self, columns: int, rows: int) -> None: """Tells the program the terminal's new size (SIGWINCH on POSIX, a ConPTY resize on Windows). attach() does this for you."""
+    def set_pid(self, pid: int) -> None: """For get_pid() and terminate(). Only for a process in this process's pid namespace (a Flatpak host command's is not: signal that one through Flatpak instead)."""
     def terminate(self) -> None: """Ends the program (SIGHUP to its process group on POSIX, as when a terminal window closes; TerminateProcess and closing the console on Windows). the Pty 'exited' signal follows."""
     def write(self, data: GLib.Bytes) -> None: ...
     def write_data(self, data: bytes) -> None: ...
