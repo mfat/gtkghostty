@@ -121,6 +121,29 @@ def test_a_program_that_does_not_read_cannot_block_input():
     assert "drained" in term.get_text()
 
 
+@pytest.mark.skipif(WINDOWS, reason="POSIX process groups")
+def test_foreground_is_the_shell_at_its_prompt_and_the_job_while_it_runs():
+    term, pty, exits = attached(["/bin/sh", "-i"])
+    # sh puts itself in the foreground once it is interactive.
+    assert pump_until(lambda: pty.get_foreground_pid() == pty.get_pid())
+    pty.write_data(b"sleep 30\n")
+    assert pump_until(lambda: pty.get_foreground_pid() not in (-1, pty.get_pid()))
+    job = pty.get_foreground_pid()
+    pty.write_data(b"\x03")  # Ctrl+C ends the job: back at the prompt
+    assert pump_until(lambda: pty.get_foreground_pid() == pty.get_pid())
+    assert job != pty.get_pid()
+    pty.terminate()
+    assert pump_until(lambda: exits, 5)
+    assert pty.get_foreground_pid() == -1
+
+
+@pytest.mark.skipif(not WINDOWS, reason="Windows has no foreground process")
+def test_foreground_is_unknown_on_windows():
+    _term, pty, exits = attached(["cmd.exe", "/c", "ping -n 3 127.0.0.1 >NUL"])
+    assert pty.get_foreground_pid() == -1
+    assert pump_until(lambda: exits, 10)
+
+
 def test_missing_program_is_reported():
     if WINDOWS:
         with pytest.raises(GLib.Error):

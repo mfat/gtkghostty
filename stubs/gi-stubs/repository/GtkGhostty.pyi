@@ -20,6 +20,7 @@ class Pty(GObject.Object):
     @staticmethod
     def spawn(argv: typing.Sequence[str], envp: typing.Optional[typing.Sequence[str]], cwd: typing.Optional[str], columns: int, rows: int) -> Pty: """Starts argv on a new pseudo terminal. Connect the Pty 'output' signal and the Pty 'exited' signal, or call attach(). Raises GLib.Error on failure."""
     def attach(self, terminal: Terminal) -> None: """Feeds the program's output to terminal and writes the terminal's input and replies back; resizes follow the terminal. On Windows the terminal is also set to the legacy keyboard and to keep its history on resize, as ConPTY needs. The connections end when either object is finalized."""
+    def get_foreground_pid(self) -> int: """The process group in the foreground of the pseudo terminal: the program's own (get_pid(), since it leads its session) while it waits at a prompt, another while a shell runs a job. Applications compare the two to ask before closing a terminal that is busy."""
     def get_pid(self) -> int: ...
     def is_running(self) -> bool: ...
     def resize(self, columns: int, rows: int) -> None: """Tells the program the terminal's new size (SIGWINCH on POSIX, a ConPTY resize on Windows). attach() does this for you."""
