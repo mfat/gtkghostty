@@ -42,6 +42,7 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
     class Props(Gtk.Widget.Props):
         allow_clipboard_write: bool
         columns: int
+        context_menu_model: Gio.MenuModel
         current_directory_uri: typing.Optional[str]
         encoding: typing.Optional[str]
         font_desc: Pango.FontDescription
@@ -57,11 +58,13 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
     def new(cls) -> Gtk.Widget: ...
     @staticmethod
     def paste_is_safe(text: str) -> bool: ...
+    def clear(self) -> None: """Erases the screen and the scrollback and puts the cursor at the top left; modes and colours stay. A shell at its prompt can then be asked to draw it again (Ctrl+L), which is up to the caller."""
     def clear_hovered_link(self) -> None: """Removes the underline set_hovered_link() added."""
     def copy_clipboard(self) -> None: """Copies the selection to the clipboard. Bind it to a shortcut of your choice (Ctrl+Shift+C is common); the widget binds none."""
     def feed(self, data: GLib.Bytes) -> None: ...
     def feed_data(self, data: bytes) -> None: """Feeds program output into the terminal. Replies the terminal generates are emitted as the Terminal 'reply' signal after the bytes are processed."""
     def get_columns(self) -> int: ...
+    def get_context_menu_model(self) -> typing.Optional[Gio.MenuModel]: ...
     def get_current_directory_uri(self) -> typing.Optional[str]: """The working directory the shell last reported (OSC 7, OSC 9 or iTerm2's OSC 1337 CurrentDir), as it sent it: for OSC 7 a `file://host/path` URI, for the others usually a bare path. Shells report it when configured to, as with VTE's vte.sh."""
     def get_cursor_shape(self) -> CursorShape: ...
     def get_encoding(self) -> typing.Optional[str]: ...
@@ -82,6 +85,8 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
     def hyperlink_extent_at(self, x: float, y: float) -> typing.Tuple[bool, int, int]: """Where the OSC 8 link under (x, y) begins and ends on its row: the neighbouring cells that carry the same URI."""
     def paste_clipboard(self) -> None: """Reads the clipboard and pastes it as paste_text() does, without asking about unsafe text: check paste_is_safe() first if you want to confirm."""
     def paste_text(self, text: str) -> None: """Emits text as input, with control bytes replaced and framed for bracketed paste when the program asked for it. Whether to confirm an unsafe paste first (see paste_is_safe()) is up to the caller."""
+    def popup_context_menu(self) -> bool: """Opens the context menu at the cursor, for the keyboard (Menu, Shift+F10)."""
+    def reset(self) -> None: """Resets the terminal in full, as a program's RIS would and more: modes, colours, the screen and the scrollback. For a terminal left in a bad state; the program running in it is not told."""
     def scroll_lines(self, lines: int) -> None: ...
     def scroll_to_bottom(self) -> None: """Scrolls the view back to the newest output (the program's screen)."""
     def scroll_to_prompt(self, prompts: int) -> None: """Scrolls the view to an earlier (or later) shell prompt. Needs the shell to mark its prompts (OSC 133, shell integration); without marks nothing moves."""
@@ -89,6 +94,7 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
     def search_set_pattern(self, pattern: typing.Optional[str], regex: bool, case_sensitive: bool) -> bool: ...
     def select_all(self) -> None: """Selects the whole screen, history included."""
     def set_colors(self, foreground: typing.Optional[Gdk.RGBA], background: typing.Optional[Gdk.RGBA], cursor: typing.Optional[Gdk.RGBA], palette: typing.Optional[typing.Sequence[Gdk.RGBA]]) -> None: """Sets the theme. These are defaults: programs can still change colours with OSC sequences, as in other terminals."""
+    def set_context_menu_model(self, model: typing.Optional[Gio.MenuModel]) -> None: """Sets the Terminal 'context-menu-model' property."""
     def set_cursor_blink(self, blink: bool) -> None: """Recorded as the terminal's default; the widget does not animate the cursor yet."""
     def set_cursor_shape(self, shape: CursorShape) -> None: """Sets the shape the cursor has unless the program chooses another (DECSCUSR). Applied as soon as the program is between escape sequences."""
     def set_encoding(self, encoding: typing.Optional[str]) -> bool: """For programs and hosts that do not use UTF-8. Encodings that keep ASCII as it is work; UTF-16 and other non-ASCII-compatible ones do not. "Shift_JIS" means Windows' CP932, which keeps the backslash."""
@@ -118,6 +124,8 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
     def connect(self, detailed_signal: typing.Literal["reply"], handler: typing.Callable[[Terminal, GLib.Bytes], typing.Any], *args: typing.Any) -> int: ...
     @typing.overload
     def connect(self, detailed_signal: typing.Literal["selection-changed"], handler: typing.Callable[[Terminal], typing.Any], *args: typing.Any) -> int: ...
+    @typing.overload
+    def connect(self, detailed_signal: typing.Literal["setup-context-menu"], handler: typing.Callable[[Terminal, float, float], typing.Any], *args: typing.Any) -> int: ...
     @typing.overload
     def connect(self, detailed_signal: typing.Literal["shell-prompt"], handler: typing.Callable[[Terminal], typing.Any], *args: typing.Any) -> int: ...
     @typing.overload

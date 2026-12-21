@@ -16,7 +16,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("GtkGhostty", "1")
 gi.require_version("Pango", "1.0")
-from gi.repository import Gdk, GLib, Gtk, GtkGhostty, Pango  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, Gtk, GtkGhostty, Pango  # noqa: E402
 
 Gtk.init()
 
@@ -544,3 +544,50 @@ def test_scroll_to_prompt_moves_between_marked_prompts():
     assert adjustment.get_value() == 21
     term.scroll_to_prompt(1)
     assert adjustment.get_value() == 42
+
+
+def test_clear_erases_screen_and_scrollback():
+    term = make(columns=20, rows=4)
+    term.feed_data(b"".join(b"line %d\r\n" % i for i in range(30)))
+    assert "line 29" in term.get_text()
+    term.clear()
+    assert term.get_text().strip() == ""
+    term.feed_data(b"after")
+    assert lines(term)[0] == "after"   # the cursor went to the top left
+
+
+def test_reset_restores_a_clean_terminal():
+    term = make(columns=20, rows=4)
+    term.feed_data(b"\x1b[31mred\x1b[?1049h\x1b[Halt")
+    term.reset()
+    assert term.get_text().strip() == ""
+    term.feed_data(b"plain")
+    assert lines(term)[0] == "plain"   # back on the main screen
+
+
+def test_context_menu_needs_a_model_and_asks_the_host_first():
+    term = make()
+    window = Gtk.Window(child=term)
+    window.present()
+    assert not term.popup_context_menu()           # no model: nothing opens
+
+    seen = []
+    term.connect("setup-context-menu", lambda _t, x, y: seen.append((x, y)))
+    menu = Gio.Menu()
+    menu.append("Copy", "clipboard.copy")
+    term.set_context_menu_model(menu)
+    assert term.get_property("context-menu-model") is menu
+    assert term.popup_context_menu()
+    assert len(seen) == 1 and seen[0][0] > 0 and seen[0][1] > 0
+    popover = next(c for c in _children(term) if isinstance(c, Gtk.PopoverMenu))
+    assert popover.get_menu_model() is menu
+    term.set_context_menu_model(None)               # takes the popover away
+    assert not any(isinstance(c, Gtk.PopoverMenu) for c in _children(term))
+    window.destroy()
+
+
+def _children(widget):
+    child = widget.get_first_child()
+    while child is not None:
+        yield child
+        child = child.get_next_sibling()
