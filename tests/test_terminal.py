@@ -597,14 +597,19 @@ def _allocate(term, width, height):
     """Present the terminal in a window of a fixed size and let GTK lay it out."""
     window = Gtk.Window(child=term, default_width=width, default_height=height)
     window.present()
-    context = GLib.MainContext.default()
-    for _ in range(200):
-        context.iteration(False)
-        if term.get_width() > 0:
-            break
-    for _ in range(20):
-        context.iteration(False)
+    _wait(lambda: term.get_mapped() and term.get_width() > 0)
+    _wait(lambda: False, seconds=0.3)   # a frame or two more
     return window
+
+
+def _wait(done, seconds=5.0):
+    """Run the main loop until done() or the time is up."""
+    context = GLib.MainContext.default()
+    deadline = GLib.get_monotonic_time() + int(seconds * 1000000)
+    while not done() and GLib.get_monotonic_time() < deadline:
+        if not context.iteration(False):
+            GLib.usleep(10000)
+    return done()
 
 
 def test_padding_shrinks_the_grid_and_shifts_positions():
@@ -649,3 +654,40 @@ def test_grid_size_is_the_natural_size():
     term.set_padding(10, 5)
     assert term.measure(Gtk.Orientation.HORIZONTAL, -1)[1] == cell * 100 + 20
     assert term.measure(Gtk.Orientation.VERTICAL, -1)[1] == natural_h + 10
+
+
+def _render(widget):
+    """The widget as drawn, as (width, height, RGBA bytes)."""
+    paintable = Gtk.WidgetPaintable.new(widget)
+    width, height = widget.get_width(), widget.get_height()
+    snapshot = Gtk.Snapshot()
+    paintable.snapshot(snapshot, width, height)
+    node = snapshot.to_node()
+    texture = widget.get_native().get_renderer().render_texture(node, None)
+    downloader = Gdk.TextureDownloader.new(texture)
+    downloader.set_format(Gdk.MemoryFormat.R8G8B8A8)
+    data, stride = downloader.download_bytes()
+    return texture.get_width(), texture.get_height(), data.get_data(), stride
+
+
+def _pixel(image, x, y):
+    width, height, data, stride = image
+    offset = y * stride + x * 4
+    return tuple(data[offset:offset + 4])
+
+
+def test_kitty_graphics_image_is_drawn():
+    term = make()
+    window = _allocate(term, 600, 300)
+    cell_w = term.get_width() // term.get_columns()
+    cell_h = term.get_height() // term.get_rows()
+    # A 2x2 red RGBA image, shown over 4 columns and 2 rows at the cursor (top left).
+    red = base64.b64encode(bytes([255, 0, 0, 255]) * 4).decode()
+    term.feed_data(f"\x1b_Ga=T,f=32,s=2,v=2,c=4,r=2,q=2;{red}\x1b\\".encode())
+    _wait(lambda: False, seconds=0.3)
+    image = _render(term)
+    inside = _pixel(image, cell_w * 2, cell_h)            # in the 4x2 cells
+    outside = _pixel(image, cell_w * 8, cell_h * 4)       # well away from them
+    assert inside[0] > 200 and inside[1] < 60 and inside[2] < 60, inside
+    assert not (outside[0] > 200 and outside[1] < 60), outside
+    window.destroy()
