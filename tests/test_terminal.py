@@ -795,3 +795,36 @@ def test_mouse_copy_and_paste_settings():
     assert not term.props.copy_on_select and not term.props.right_click_paste
     term.props.copy_on_select = term.props.right_click_paste = True
     assert term.get_copy_on_select() and term.get_right_click_paste()
+
+
+def test_unsafe_pastes_ask_the_host_first():
+    term = make()
+    window = Gtk.Window(child=term)
+    window.present()
+    asked, sent = [], []
+    answer = [True]
+
+    def on_unsafe(_term, text):
+        asked.append(text)
+        return answer[0]
+
+    def paste(text):
+        asked.clear()
+        sent.clear()
+        term.get_clipboard().set(text)
+        term.paste_clipboard()
+        _pump(0.2)
+        return list(asked), b"".join(sent)
+
+    term.connect("input", lambda _t, data: sent.append(data.get_data()))
+    term.connect("unsafe-paste", on_unsafe)
+    assert paste("one line") == ([], b"one line")
+    assert paste("a\nb") == (["a\nb"], b"")
+    answer[0] = False
+    assert paste("a\n") == (["a\n"], b"a\r")
+    # The program marks pastes: line breaks are safe, ending the mark is not.
+    answer[0] = True
+    term.feed_data(b"\x1b[?2004h")
+    assert paste("a\nb")[0] == []
+    assert paste("a\x1b[201~b") == (["a\x1b[201~b"], b"")
+    window.destroy()
