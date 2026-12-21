@@ -724,3 +724,23 @@ def test_a_new_font_on_the_same_grid_still_sizes_images():
     inside = _pixel(_render(term), cell_w * 2, cell_h)
     assert inside[0] > 200 and inside[1] < 60, inside
     window.destroy()
+
+
+def test_kitty_graphics_from_a_temporary_file():
+    """t=t: the program writes the image to a temporary file (the name must
+    say tty-graphics-protocol) and the terminal reads and deletes it."""
+    import os
+    import tempfile
+    term = make()
+    window = _allocate(term, 600, 300)
+    cell_w, cell_h = term.get_cell_size()
+    fd, path = tempfile.mkstemp(prefix="tty-graphics-protocol-", dir=GLib.get_tmp_dir())
+    os.write(fd, bytes([0, 200, 0, 255]) * 4)   # 2x2 green RGBA
+    os.close(fd)
+    name = base64.b64encode(path.encode()).decode()
+    term.feed_data(f"\x1b_Ga=T,t=t,f=32,s=2,v=2,c=4,r=2,q=2;{name}\x1b\\".encode())
+    _wait(lambda: False, seconds=0.3)
+    inside = _pixel(_render(term), cell_w * 2, cell_h)
+    assert inside[1] > 150 and inside[0] < 60 and inside[2] < 60, inside
+    assert not os.path.exists(path), "the terminal deletes the temporary file"
+    window.destroy()
