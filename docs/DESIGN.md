@@ -78,6 +78,9 @@ UTF-8 and draws no images yet.
 - **Paste** is sanitised, and bracketed when the program asks. Whether to confirm an unsafe paste
   (`paste_is_safe()`) is the embedder's decision, as is what to do with links.
 
+While a selection is dragged out, the terminal holds the program's output (up to 8 MiB) and shows
+it when the button is let go, as VTE does: what was on the screen is what gets copied.
+
 ## Not done yet
 
 - Accessibility (`GtkAccessibleText`): logical lines with soft wraps joined, and row identities to
