@@ -691,3 +691,36 @@ def test_kitty_graphics_image_is_drawn():
     assert inside[0] > 200 and inside[1] < 60 and inside[2] < 60, inside
     assert not (outside[0] > 200 and outside[1] < 60), outside
     window.destroy()
+
+
+def test_kitty_graphics_png_is_decoded_and_drawn():
+    term = make()
+    window = _allocate(term, 600, 300)
+    cell_w = term.get_width() // term.get_columns()
+    cell_h = term.get_height() // term.get_rows()
+    # A 4x4 blue PNG (what kitten icat and most tools send: f=100).
+    blue = Gdk.MemoryTexture.new(4, 4, Gdk.MemoryFormat.R8G8B8A8, GLib.Bytes.new(bytes([0, 0, 255, 255]) * 16), 16)
+    png = base64.b64encode(blue.save_to_png_bytes().get_data()).decode()
+    term.feed_data(f"\x1b_Ga=T,f=100,c=4,r=2,q=2;{png}\x1b\\".encode())
+    _wait(lambda: False, seconds=0.3)
+    inside = _pixel(_render(term), cell_w * 2, cell_h)
+    assert inside[2] > 200 and inside[0] < 60 and inside[1] < 60, inside
+    window.destroy()
+
+
+def test_a_new_font_on_the_same_grid_still_sizes_images():
+    """The grid stays 80x24 while the font changes (a window sized to the
+    grid): images are still placed with the new cell size."""
+    term = make(columns=80, rows=24)
+    term.set_font_desc(Pango.FontDescription.from_string("Monospace 14"))
+    window = Gtk.Window(child=term)
+    window.present()
+    _wait(lambda: term.get_mapped() and term.get_width() > 0)
+    _wait(lambda: False, seconds=0.3)
+    cell_w, cell_h = term.get_cell_size()
+    red = base64.b64encode(bytes([255, 0, 0, 255]) * 4).decode()
+    term.feed_data(f"\x1b_Ga=T,f=32,s=2,v=2,c=4,r=2,q=2;{red}\x1b\\".encode())
+    _wait(lambda: False, seconds=0.3)
+    inside = _pixel(_render(term), cell_w * 2, cell_h)
+    assert inside[0] > 200 and inside[1] < 60, inside
+    window.destroy()

@@ -87,6 +87,7 @@ struct _GtkGhosttyTerminal
   GMenuModel *context_menu_model;
   guint padding_x, padding_y;    /* around the grid, in the background color */
   guint natural_columns, natural_rows;   /* the size asked for: set_grid_size() */
+  int sized_cell_width, sized_cell_height;   /* the cell size libghostty-vt last got */
   GtkWidget *context_menu;      /* GtkPopoverMenu, a child of ours */
 
   PangoFontDescription *font;
@@ -600,10 +601,15 @@ apply_grid_size (GtkGhosttyTerminal *self, guint columns, guint n_rows)
 {
   columns = CLAMP (columns, 1, G_MAXUINT16);
   n_rows = CLAMP (n_rows, 1, G_MAXUINT16);
-  if (columns == self->columns && n_rows == self->n_rows)
+  /* The same grid with another font is a resize too: libghostty-vt sizes
+   * images and answers pixel size queries from the cell size. */
+  if (columns == self->columns && n_rows == self->n_rows
+      && self->cell_width == self->sized_cell_width && self->cell_height == self->sized_cell_height)
     return;
   self->columns = columns;
   self->n_rows = n_rows;
+  self->sized_cell_width = self->cell_width;
+  self->sized_cell_height = self->cell_height;
   ghostty_terminal_resize (self->terminal, columns, n_rows,
                            MAX (1, self->cell_width), MAX (1, self->cell_height));
   self->hover_row = -1;  /* reflow moved the text it was on */
@@ -1431,6 +1437,49 @@ cached_image_free (gpointer data)
   CachedImage *cached = data;
   g_clear_object (&cached->texture);
   g_free (cached);
+}
+
+/* libghostty-vt asks the embedder to decode PNG (the Kitty protocol's
+ * f=100, which most image tools send): GTK does, and hands back RGBA in a
+ * buffer from the library's allocator, which then owns it. */
+static bool
+decode_png (void *userdata, const GhosttyAllocator *allocator, const uint8_t *data, size_t length,
+            GhosttySysImage *out)
+{
+  g_autoptr (GBytes) bytes = g_bytes_new_static (data, length);
+  g_autoptr (GdkTexture) texture = gdk_texture_new_from_bytes (bytes, NULL);
+  g_autoptr (GdkTextureDownloader) downloader = NULL;
+  gsize width, height, size;
+  uint8_t *pixels;
+
+  if (texture == NULL)
+    return false;
+  width = (gsize) gdk_texture_get_width (texture);
+  height = (gsize) gdk_texture_get_height (texture);
+  if (width == 0 || height == 0 || width * height > 64u * 1024 * 1024)
+    return false;
+  size = width * height * 4;
+  pixels = ghostty_alloc (allocator, size);
+  if (pixels == NULL)
+    return false;
+  downloader = gdk_texture_downloader_new (texture);
+  gdk_texture_downloader_set_format (downloader, GDK_MEMORY_R8G8B8A8);   /* straight alpha, as the library wants */
+  gdk_texture_downloader_download_into (downloader, pixels, width * 4);
+  out->width = (uint32_t) width;
+  out->height = (uint32_t) height;
+  out->data = pixels;
+  out->data_len = size;
+  return true;
+}
+
+/* libghostty-vt's own messages, as debug messages (G_MESSAGES_DEBUG=libghostty-vt). */
+static void
+log_message (void *userdata, GhosttySysLogLevel level, const uint8_t *scope, size_t scope_len,
+             const uint8_t *message, size_t message_len)
+{
+  g_log ("libghostty-vt", G_LOG_LEVEL_DEBUG, "%s%.*s%s%.*s",
+         level <= GHOSTTY_SYS_LOG_LEVEL_WARNING ? "warning: " : "",
+         (int) scope_len, (const char *) scope, scope_len > 0 ? ": " : "", (int) message_len, (const char *) message);
 }
 
 static GhosttyKittyGraphics
@@ -3883,6 +3932,25 @@ gtk_ghostty_terminal_set_grid_size (GtkGhosttyTerminal *self, guint columns, gui
 }
 
 /**
+ * gtk_ghostty_terminal_get_cell_size:
+ * @self: the terminal
+ * @width: (out) (optional): a cell's width in pixels
+ * @height: (out) (optional): a cell's height in pixels
+ *
+ * The size of one cell with the current font.
+ */
+void
+gtk_ghostty_terminal_get_cell_size (GtkGhosttyTerminal *self, guint *width, guint *height)
+{
+  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  ensure_metrics (self);
+  if (width != NULL)
+    *width = (guint) self->cell_width;
+  if (height != NULL)
+    *height = (guint) self->cell_height;
+}
+
+/**
  * gtk_ghostty_terminal_get_title:
  * @self: the terminal
  *
@@ -4407,6 +4475,9 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
                                                      G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
                                                      G_TYPE_NONE, 2, G_TYPE_DOUBLE, G_TYPE_DOUBLE);
 
+  /* Process-wide: PNG images for every terminal. */
+  ghostty_sys_set (GHOSTTY_SYS_OPT_DECODE_PNG, (const void *) decode_png);
+  ghostty_sys_set (GHOSTTY_SYS_OPT_LOG, (const void *) log_message);
   gtk_widget_class_set_css_name (widget_class, "ghostty-terminal");
   gtk_widget_class_set_accessible_role (widget_class, GTK_ACCESSIBLE_ROLE_TERMINAL);
 }
