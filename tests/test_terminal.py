@@ -744,3 +744,54 @@ def test_kitty_graphics_from_a_temporary_file():
     assert inside[1] > 150 and inside[0] < 60 and inside[2] < 60, inside
     assert not os.path.exists(path), "the terminal deletes the temporary file"
     window.destroy()
+
+
+def test_a_selection_goes_when_its_text_changes_and_not_otherwise():
+    term = make(20, 5)
+    term.feed_data(b"\x1b[Hsame\r\nother")
+    term.select_all()
+    term.feed_data(b"\x1b[Hsame\r\nother")  # drawn again
+    _pump(0.1)
+    assert term.get_selected_text() == "same\nother"
+    term.feed_data(b"\x1b[Hnew!")
+    _pump(0.1)
+    assert not term.has_selection()
+    # Output below a selection leaves it alone, also as it scrolls away.
+    term.search_set_pattern("other", False, True)
+    assert term.search_find(True)
+    term.feed_data(b"\x1b[5;1H" + b"more\r\n" * 20)
+    _pump(0.1)
+    assert term.get_selected_text() == "other"
+
+
+def test_copying_right_after_a_change_does_not_copy_the_new_text():
+    term = make(20, 5)
+    term.feed_data(b"picked")
+    term.select_all()
+    term.feed_data(b"\x1b[Hchanged")
+    term.copy_clipboard()  # before the main loop had a chance to look
+    assert not term.has_selection()
+
+
+def test_output_stays_fast_with_a_long_history_selected():
+    def feed(select):
+        term = make(80, 24)
+        term.set_scrollback_lines(50000)
+        term.feed_data(b"some text that fills the line a bit\r\n" * 40000)
+        if select:
+            term.select_all()
+        start = GLib.get_monotonic_time()
+        for _ in range(300):
+            term.feed_data(b"one more line\r\n" * 20)
+            GLib.MainContext.default().iteration(False)
+        return (GLib.get_monotonic_time() - start) / 1e6
+
+    plain, selected = feed(False), feed(True)
+    assert selected < plain + 1.0, (plain, selected)
+
+
+def test_mouse_copy_and_paste_settings():
+    term = make()
+    assert not term.props.copy_on_select and not term.props.right_click_paste
+    term.props.copy_on_select = term.props.right_click_paste = True
+    assert term.get_copy_on_select() and term.get_right_click_paste()
