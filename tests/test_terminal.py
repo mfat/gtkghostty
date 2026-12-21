@@ -591,3 +591,46 @@ def _children(widget):
     while child is not None:
         yield child
         child = child.get_next_sibling()
+
+
+def _allocate(term, width, height):
+    """Present the terminal in a window of a fixed size and let GTK lay it out."""
+    window = Gtk.Window(child=term, default_width=width, default_height=height)
+    window.present()
+    context = GLib.MainContext.default()
+    for _ in range(200):
+        context.iteration(False)
+        if term.get_width() > 0:
+            break
+    for _ in range(20):
+        context.iteration(False)
+    return window
+
+
+def test_padding_shrinks_the_grid_and_shifts_positions():
+    term = make()
+    window = _allocate(term, 600, 300)
+    columns, rows = term.get_columns(), term.get_rows()
+    cell_w = term.get_width() // columns
+    cell_h = term.get_height() // rows
+    term.feed_data(b"abcdefghijklmnop")
+    # Without padding: the third cell is "c".
+    line, column = term.get_line_at(cell_w * 2 + 1, 1)
+    assert column == 2
+
+    term.set_padding(20, 20)
+    assert term.props.padding_x == 20 and term.props.padding_y == 20
+    # GTK lays out on its next frame: wait for it.
+    context = GLib.MainContext.default()
+    deadline = GLib.get_monotonic_time() + 3 * 1000000
+    while term.get_columns() == columns and GLib.get_monotonic_time() < deadline:
+        context.iteration(True)
+    assert term.get_columns() == (term.get_width() - 40) // cell_w
+    assert term.get_rows() == (term.get_height() - 40) // cell_h
+    # The same cell is now 20 px further right and down.
+    line, column = term.get_line_at(20 + cell_w * 2 + 1, 20 + 1)
+    assert column == 2 and line.startswith("abc")
+    # In the padding: clamped to the first cell.
+    line, column = term.get_line_at(5, 5)
+    assert column == 0
+    window.destroy()

@@ -48,6 +48,8 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
         font_desc: Pango.FontDescription
         legacy_keyboard: bool
         option_as_alt: OptionAsAlt
+        padding_x: int
+        padding_y: int
         pull_history_on_grow: bool
         rows: int
         title: typing.Optional[str]
@@ -104,6 +106,7 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
     def set_hovered_link(self, y: float, start_column: int, end_column: int) -> None: """Underlines a link the pointer is over, as VTE does for its matches and OSC 8 links. Applications find plain-text links themselves (see get_line_at()) and OSC 8 ones with hyperlink_extent_at(). The underline stays with its text when the view scrolls; a resize removes it. Call clear_hovered_link() when the pointer leaves it."""
     def set_legacy_keyboard(self, legacy: bool) -> None: """Set this when the byte stream goes through Windows ConPTY: it forwards a program's kitty keyboard request but cannot parse kitty-encoded keys."""
     def set_option_as_alt(self, option_as_alt: OptionAsAlt) -> None: """With %GTK_GHOSTTY_OPTION_AS_ALT_NEVER (the default, as in Terminal.app) Option types the character the keyboard layout gives it ("|" on Option+Shift+L with a French layout, "@" on Option+G with a German one). With %GTK_GHOSTTY_OPTION_AS_ALT_ALWAYS it acts as Alt (Meta) for shells and editors: Option+B sends ESC b. LEFT and RIGHT make only that Option key Alt and leave the other for characters. Only macOS has an Option key; elsewhere this has no effect."""
+    def set_padding(self, x: int, y: int) -> None: """Sets the Terminal 'padding-x' property and the Terminal 'padding-y' property."""
     def set_pull_history_on_grow(self, pull: bool) -> None: """Turn this off when the program side keeps its own screen without scrollback and repaints it after a resize (Windows ConPTY)."""
     def set_scrollback_lines(self, lines: int) -> None: ...
     def set_wheel_scroll_lines(self, lines: int) -> None: ...
