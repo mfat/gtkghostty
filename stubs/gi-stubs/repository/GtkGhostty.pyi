@@ -9,6 +9,12 @@ class CursorShape(GObject.GEnum):
     IBEAM: CursorShape
     UNDERLINE: CursorShape
 
+class EraseBinding(GObject.GEnum):
+    AUTO: EraseBinding
+    ASCII_BACKSPACE: EraseBinding
+    ASCII_DELETE: EraseBinding
+    DELETE_SEQUENCE: EraseBinding
+
 class OptionAsAlt(GObject.GEnum):
     NEVER: OptionAsAlt
     ALWAYS: OptionAsAlt
@@ -41,9 +47,11 @@ class Pty(GObject.Object):
 class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, Gtk.Scrollable):
     class Props(Gtk.Widget.Props):
         allow_clipboard_write: bool
+        backspace_binding: EraseBinding
         columns: int
         context_menu_model: Gio.MenuModel
         current_directory_uri: typing.Optional[str]
+        delete_binding: EraseBinding
         encoding: typing.Optional[str]
         font_desc: Pango.FontDescription
         legacy_keyboard: bool
@@ -52,6 +60,8 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
         padding_y: int
         pull_history_on_grow: bool
         rows: int
+        scroll_on_keystroke: bool
+        scroll_on_output: bool
         title: typing.Optional[str]
         wheel_scroll_lines: int
     props: Props
@@ -65,11 +75,13 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
     def copy_clipboard(self) -> None: """Copies the selection to the clipboard. Bind it to a shortcut of your choice (Ctrl+Shift+C is common); the widget binds none."""
     def feed(self, data: GLib.Bytes) -> None: ...
     def feed_data(self, data: bytes) -> None: """Feeds program output into the terminal. Replies the terminal generates are emitted as the Terminal 'reply' signal after the bytes are processed."""
+    def get_backspace_binding(self) -> EraseBinding: ...
     def get_cell_size(self) -> typing.Tuple[int, int]: """The size of one cell with the current font."""
     def get_columns(self) -> int: ...
     def get_context_menu_model(self) -> typing.Optional[Gio.MenuModel]: ...
     def get_current_directory_uri(self) -> typing.Optional[str]: """The working directory the shell last reported (OSC 7, OSC 9 or iTerm2's OSC 1337 CurrentDir), as it sent it: for OSC 7 a `file://host/path` URI, for the others usually a bare path. Shells report it when configured to, as with VTE's vte.sh."""
     def get_cursor_shape(self) -> CursorShape: ...
+    def get_delete_binding(self) -> EraseBinding: ...
     def get_encoding(self) -> typing.Optional[str]: ...
     def get_font_desc(self) -> Pango.FontDescription: ...
     def get_font_scale(self) -> float: ...
@@ -78,6 +90,8 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
     def get_option_as_alt(self) -> OptionAsAlt: ...
     def get_pull_history_on_grow(self) -> bool: ...
     def get_rows(self) -> int: ...
+    def get_scroll_on_keystroke(self) -> bool: ...
+    def get_scroll_on_output(self) -> bool: ...
     def get_selected_html(self) -> typing.Optional[str]: """The selection as HTML that keeps its colours and styles (what copy_clipboard() offers besides plain text)."""
     def get_selected_text(self) -> typing.Optional[str]: ...
     def get_text(self) -> str: ...
@@ -96,10 +110,12 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
     def search_find(self, backwards: bool) -> bool: """Finds the next hit after (or before) the previous one, wrapping around, selects it and scrolls it into view."""
     def search_set_pattern(self, pattern: typing.Optional[str], regex: bool, case_sensitive: bool) -> bool: ...
     def select_all(self) -> None: """Selects the whole screen, history included."""
+    def set_backspace_binding(self, binding: EraseBinding) -> None: """Sets the Terminal 'backspace-binding' property."""
     def set_colors(self, foreground: typing.Optional[Gdk.RGBA], background: typing.Optional[Gdk.RGBA], cursor: typing.Optional[Gdk.RGBA], palette: typing.Optional[typing.Sequence[Gdk.RGBA]]) -> None: """Sets the theme. These are defaults: programs can still change colours with OSC sequences, as in other terminals."""
     def set_context_menu_model(self, model: typing.Optional[Gio.MenuModel]) -> None: """Sets the Terminal 'context-menu-model' property."""
     def set_cursor_blink(self, blink: bool) -> None: """Recorded as the terminal's default; the widget does not animate the cursor yet."""
     def set_cursor_shape(self, shape: CursorShape) -> None: """Sets the shape the cursor has unless the program chooses another (DECSCUSR). Applied as soon as the program is between escape sequences."""
+    def set_delete_binding(self, binding: EraseBinding) -> None: """Sets the Terminal 'delete-binding' property."""
     def set_encoding(self, encoding: typing.Optional[str]) -> bool: """For programs and hosts that do not use UTF-8. Encodings that keep ASCII as it is work; UTF-16 and other non-ASCII-compatible ones do not. "Shift_JIS" means Windows' CP932, which keeps the backslash."""
     def set_font_desc(self, font_desc: typing.Optional[Pango.FontDescription]) -> None: """Sets the font. A description without a size gets 11 points. The grid is recomputed, so the Terminal 'size-changed' signal follows once allocated."""
     def set_font_scale(self, scale: float) -> None: ...
@@ -109,6 +125,8 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
     def set_option_as_alt(self, option_as_alt: OptionAsAlt) -> None: """With %GTK_GHOSTTY_OPTION_AS_ALT_NEVER (the default, as in Terminal.app) Option types the character the keyboard layout gives it ("|" on Option+Shift+L with a French layout, "@" on Option+G with a German one). With %GTK_GHOSTTY_OPTION_AS_ALT_ALWAYS it acts as Alt (Meta) for shells and editors: Option+B sends ESC b. LEFT and RIGHT make only that Option key Alt and leave the other for characters. Only macOS has an Option key; elsewhere this has no effect."""
     def set_padding(self, x: int, y: int) -> None: """Sets the Terminal 'padding-x' property and the Terminal 'padding-y' property."""
     def set_pull_history_on_grow(self, pull: bool) -> None: """Turn this off when the program side keeps its own screen without scrollback and repaints it after a resize (Windows ConPTY)."""
+    def set_scroll_on_keystroke(self, scroll: bool) -> None: """Sets the Terminal 'scroll-on-keystroke' property."""
+    def set_scroll_on_output(self, scroll: bool) -> None: """Sets the Terminal 'scroll-on-output' property."""
     def set_scrollback_lines(self, lines: int) -> None: ...
     def set_wheel_scroll_lines(self, lines: int) -> None: ...
     def unselect_all(self) -> None: """Clears the selection."""

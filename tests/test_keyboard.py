@@ -132,3 +132,45 @@ def test_ctrl_alt_space_is_escape_nul(focused_terminal):
     term, sent = focused_terminal
     _keys("ctrl+space", "ctrl+alt+space")
     assert b"".join(sent) == b"\x00\x1b\x00"
+
+
+def test_backspace_and_delete_send_what_is_set(focused_terminal):
+    term, sent = focused_terminal
+    term.set_legacy_keyboard(True)
+    _keys("BackSpace", "Delete")
+    assert b"".join(sent) == b"\x7f\x1b[3~", "the defaults: DEL and the escape sequence"
+    sent.clear()
+    term.set_backspace_binding(GtkGhostty.EraseBinding.ASCII_BACKSPACE)
+    term.set_delete_binding(GtkGhostty.EraseBinding.ASCII_DELETE)
+    _keys("BackSpace", "Delete", "alt+BackSpace")
+    assert b"".join(sent) == b"\x08\x7f\x1b\x08"
+    sent.clear()
+    term.set_backspace_binding(GtkGhostty.EraseBinding.DELETE_SEQUENCE)
+    _keys("BackSpace")
+    assert b"".join(sent) == b"\x1b[3~"
+
+
+def test_scroll_on_keystroke_and_output(focused_terminal):
+    term, sent = focused_terminal
+    term.set_legacy_keyboard(True)
+    term.feed_data(b"".join(b"line %d\r\n" % i for i in range(200)))
+    _pump(0.3)
+    adjustment = term.get_vadjustment()
+    bottom = adjustment.get_upper() - adjustment.get_page_size()
+    adjustment.set_value(0)
+    _pump(0.2)
+    term.feed_data(b"more\r\n")
+    _pump(0.2)
+    assert adjustment.get_value() == 0, "by default output leaves a scrolled-back view alone"
+    term.set_scroll_on_output(True)
+    term.feed_data(b"more\r\n")
+    _pump(0.2)
+    assert adjustment.get_value() >= bottom, "with scroll-on-output it goes to the bottom"
+    adjustment.set_value(0)
+    term.set_scroll_on_keystroke(False)
+    term.set_scroll_on_output(False)
+    _keys("a")
+    assert adjustment.get_value() == 0, "with scroll-on-keystroke off, typing leaves it alone"
+    term.set_scroll_on_keystroke(True)
+    _keys("b")
+    assert adjustment.get_value() > 0, "and on, typing goes back down"
