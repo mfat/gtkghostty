@@ -634,3 +634,18 @@ def test_padding_shrinks_the_grid_and_shifts_positions():
     line, column = term.get_line_at(5, 5)
     assert column == 0
     window.destroy()
+
+
+def test_grid_size_is_the_natural_size():
+    term = make(columns=60, rows=8)   # make() sets the grid size: the natural size follows
+    natural_60 = term.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+    cell = natural_60 // 60
+    assert natural_60 == cell * 60
+    term.set_grid_size(100, 30)
+    natural_100 = term.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+    natural_h = term.measure(Gtk.Orientation.VERTICAL, -1)[1]
+    assert natural_100 == cell * 100
+    assert natural_h % 30 == 0
+    term.set_padding(10, 5)
+    assert term.measure(Gtk.Orientation.HORIZONTAL, -1)[1] == cell * 100 + 20
+    assert term.measure(Gtk.Orientation.VERTICAL, -1)[1] == natural_h + 10
