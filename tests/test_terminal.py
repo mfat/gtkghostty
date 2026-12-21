@@ -499,3 +499,48 @@ def test_the_hovered_link_stays_with_its_text_when_output_scrolls():
     after = [line for line in _underlines(term) if line[2] > 50]
     assert before and after and before[0][1] - after[0][1] == ch  # one row up
     window.destroy()
+
+
+def test_shell_integration_reports_prompts_and_commands():
+    term = make(40, 10)
+    events = []
+    term.connect("shell-prompt", lambda _t: events.append(("prompt",)))
+    term.connect("command-started", lambda _t, command: events.append(("started", command)))
+    term.connect("command-finished", lambda _t, known, code: events.append(("finished", known, code)))
+    # As a shell with integration writes it: prompt, input, output, end.
+    term.feed_data(b"\x1b]133;A\x07$ \x1b]133;B\x07make all\r\n"
+                   b"\x1b]133;C;cmdline_url=make%20all\x07building\r\n"
+                   b"\x1b]133;D;2\x07")
+    assert events == [("prompt",), ("started", "make all"), ("finished", True, 2)]
+
+    events.clear()
+    term.feed_data(b"\x1b]133;A\x07$ \x1b]133;C\x07\x1b]133;D\x07")  # no command line, no status
+    assert events == [("prompt",), ("started", None), ("finished", False, 0)]
+
+
+def test_desktop_notifications_are_reported():
+    term = make()
+    notes = []
+    term.connect("notification", lambda _t, title, body: notes.append((title, body)))
+    term.feed_data(b"\x1b]777;notify;Build;finished\x07")
+    term.feed_data(b"\x1b]9;tests passed\x1b\\")
+    assert notes == [("Build", "finished"), (None, "tests passed")]
+
+
+def test_scroll_to_prompt_moves_between_marked_prompts():
+    term = make(20, 5)
+    scrolled = Gtk.ScrolledWindow()
+    scrolled.set_child(term)
+    term.set_grid_size(20, 5)
+    for n in range(3):
+        term.feed_data(b"\x1b]133;A\x07$ cmd%d\r\n" % n)
+        term.feed_data(b"".join(b"out%d.%d\r\n" % (n, k) for k in range(20)))
+    adjustment = scrolled.get_vadjustment()
+    # Each block is a prompt line and 20 lines of output: the prompts are
+    # rows 0, 21 and 42, and the view's top lands on them.
+    term.scroll_to_prompt(-1)
+    assert adjustment.get_value() == 42
+    term.scroll_to_prompt(-1)
+    assert adjustment.get_value() == 21
+    term.scroll_to_prompt(1)
+    assert adjustment.get_value() == 42
