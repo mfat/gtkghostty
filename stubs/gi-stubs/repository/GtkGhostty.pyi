@@ -4,6 +4,13 @@ import typing
 
 from gi.repository import Gio, GLib, GObject, Gdk, Gtk, Pango
 
+MAJOR_VERSION: int
+MICRO_VERSION: int
+MINOR_VERSION: int
+def get_major_version() -> int: ...
+def get_micro_version() -> int: ...
+def get_minor_version() -> int: ...
+
 class CursorShape(GObject.GEnum):
     BLOCK: CursorShape
     IBEAM: CursorShape

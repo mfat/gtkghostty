@@ -9,12 +9,20 @@ private_install = private_libdir != ''
 lib_install_dir = get_option('libdir') / private_libdir
 typelib_install_dir = lib_install_dir / 'girepository-1.0'
 
-public_headers = files('gtkghostty.h', 'gtk-ghostty-terminal.h', 'gtk-ghostty-pty.h', 'gtk-ghostty-visibility.h')
+version = meson.project_version().split('.')
+version_header = configure_file(
+  input: 'gtk-ghostty-version.h.in',
+  output: 'gtk-ghostty-version.h',
+  configuration: {'MAJOR': version[0], 'MINOR': version[1], 'MICRO': version[2]},
+)
+
+public_headers = files('gtkghostty.h', 'gtk-ghostty-terminal.h', 'gtk-ghostty-pty.h', 'gtk-ghostty-visibility.h') + [version_header]
 
 sources = files(
   'gtk-ghostty-terminal.c',
   'gtk-ghostty-pty.c',
   'gtk-ghostty-tables.c',
+  'gtk-ghostty-version.c',
 )
 
 libgtkghostty = shared_library('gtkghostty-' + api_version,
@@ -44,7 +52,7 @@ gtkghostty_dep = declare_dependency(
 
 if get_option('introspection')
   gnome.generate_gir(libgtkghostty,
-    sources: public_headers + files('gtk-ghostty-terminal.c', 'gtk-ghostty-pty.c'),
+    sources: public_headers + files('gtk-ghostty-terminal.c', 'gtk-ghostty-pty.c', 'gtk-ghostty-version.c'),
     namespace: 'GtkGhostty',
     nsversion: api_version,
     identifier_prefix: 'GtkGhostty',

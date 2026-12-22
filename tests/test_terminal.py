@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import re
+from pathlib import Path
 
 import gi
 
@@ -49,6 +50,14 @@ def test_fixture_byte_by_byte_without_a_shell():
         "long-CSI survived",
         "back on main",
     ]
+
+
+def test_the_version_is_the_projects():
+    source = (Path(__file__).parents[1] / "meson.build").read_text(encoding="utf-8")
+    version = tuple(int(n) for n in re.search(r"version: '(\d+)\.(\d+)\.(\d+)'", source).groups())
+    assert (GtkGhostty.MAJOR_VERSION, GtkGhostty.MINOR_VERSION, GtkGhostty.MICRO_VERSION) == version
+    assert (GtkGhostty.get_major_version(), GtkGhostty.get_minor_version(),
+            GtkGhostty.get_micro_version()) == version
 
 
 def test_replies_come_out_after_the_write():

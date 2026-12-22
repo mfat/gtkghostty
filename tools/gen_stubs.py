@@ -132,12 +132,15 @@ def emit_method(lines, fn, local, *, kind):
     elif kind == "function":
         lines.append("    @staticmethod")
         args = ", ".join(ins)
+    elif kind == "module":
+        args = ", ".join(ins)
     else:
         args = ", ".join(["self"] + ins)
     if fn.get("throws") == "1":
         doc = (doc + " " if doc else "") + "Raises GLib.Error on failure."
     body = f'"""{doc}"""' if doc else "..."
-    lines.append(f"    def {name}({args}) -> {result}: {body}")
+    indent = "" if kind == "module" else "    "
+    lines.append(f"{indent}def {name}({args}) -> {result}: {body}")
 
 
 def main(argv=None) -> int:
@@ -156,6 +159,11 @@ def main(argv=None) -> int:
         "from gi.repository import Gio, GLib, GObject, Gdk, Gtk, Pango",
         "",
     ]
+    for constant in namespace.findall("c:constant", NS):
+        lines.append(f"{constant.get('name')}: {py_type(constant, local)}")
+    for fn in namespace.findall("c:function", NS):
+        emit_method(lines, fn, local, kind="module")
+    lines.append("")
     for enum in namespace.findall("c:enumeration", NS):
         lines.append(f"class {enum.get('name')}(GObject.GEnum):")
         for member in enum.findall("c:member", NS):
