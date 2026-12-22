@@ -20,3 +20,11 @@ add_project_arguments(
 )
 
 subdir('src')
+
+if get_option('introspection')
+  subdir('tests')
+endif
+
+if get_option('documentation')
+  subdir('docs/reference')
+endif

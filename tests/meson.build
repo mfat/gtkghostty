@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Copyright 2026 mFat <newmfat@gmail.com> and the gtkghostty contributors
+# meson test -C _build; without a desktop: xvfb-run -a meson test -C _build
+python = import('python').find_installation('python3', modules: ['gi', 'pytest'], required: false)
+
+if python.found()
+  env = environment()
+  env.prepend('GI_TYPELIB_PATH', meson.project_build_root() / 'src')
+  libdirs = [meson.project_build_root() / 'src', libghostty_vt.get_variable('libdir')]
+  env.prepend(host_machine.system() == 'darwin' ? 'DYLD_LIBRARY_PATH' : 'LD_LIBRARY_PATH', libdirs)
+  env.set('PYTHONDONTWRITEBYTECODE', '1')
+
+  names = ['check_api', 'exports', 'pty', 'stubs', 'terminal', 'keyboard']
+  if host_machine.system() == 'darwin'
+    names += 'macos_keyboard'
+  endif
+  foreach name : names
+    test(name, python,
+      args: ['-m', 'pytest', '-q', '-p', 'no:cacheprovider', files('test_' + name + '.py')],
+      env: env,
+      depends: [libgtkghostty] + gir,
+      # The keyboard tests need the focus.
+      is_parallel: name != 'keyboard' and name != 'macos_keyboard',
+      timeout: 180,
+    )
+  endforeach
+endif

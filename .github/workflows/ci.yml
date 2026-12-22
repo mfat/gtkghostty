@@ -25,7 +25,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             meson ninja-build pkgconf libgtk-4-dev gobject-introspection \
             libgirepository1.0-dev python3-gi python3-pytest gir1.2-gtk-4.0 \
-            xvfb xauth xdotool x11-xserver-utils
+            xvfb xauth xdotool x11-xserver-utils gi-docgen
 
       # Pinned Zig and release tarballs, so the script is the cache key.
       - name: Cache libghostty-vt
@@ -41,21 +41,40 @@ jobs:
 
       - name: Build
         run: |
-          export PKG_CONFIG_PATH=~/deps/ghostty-vt/lib/pkgconfig
-          meson setup _build
-          meson compile -C _build
-
-      - name: Test
-        env:
-          GDK_BACKEND: x11
-          LIBGHOSTTY_VT_LIBDIR: /home/runner/deps/ghostty-vt/lib
-        run: |
           # A type checker for the stubs. PyGObject-stubs asks for a newer
           # PyGObject than Ubuntu has, but only its stub files are read.
           python3 -m venv --system-site-packages _venv
           _venv/bin/pip install --quiet mypy
           _venv/bin/pip install --quiet --no-deps PyGObject-stubs
-          PATH="$PWD/_venv/bin:$PATH" xvfb-run -a tests/run.sh _build -rs
+          export PATH="$PWD/_venv/bin:$PATH" PKG_CONFIG_PATH=~/deps/ghostty-vt/lib/pkgconfig
+          meson setup _build -Ddocumentation=true
+          meson compile -C _build
+
+      # As distributions run them; the other jobs use tests/run.sh.
+      - name: Test
+        env:
+          GDK_BACKEND: x11
+        run: xvfb-run -a meson test -C _build --print-errorlogs
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        with:
+          path: _build/docs/reference/gtkghostty-1
+
+  # The API reference: https://mfat.github.io/gtkghostty/
+  pages:
+    needs: linux
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
 
   linux-libghostty-vt:
     # Prebuilt libghostty-vt for applications that bundle it without building
