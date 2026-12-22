@@ -6,3 +6,5 @@ option('private_libdir', type: 'string', value: '',
 option('documentation', type: 'boolean', value: false, description: 'Build the API reference (needs gi-docgen and introspection)')
 option('vapi', type: 'boolean', value: false, description: 'Generate the Vala bindings (needs vapigen and introspection)')
 option('examples', type: 'boolean', value: false, description: 'Build the examples; they are not installed')
+option('builtin_libghostty_vt', type: 'boolean', value: false,
+       description: 'Build libghostty-vt into the library (needs libghostty-vt-static.pc), for systems that have no package of it')

@@ -184,6 +184,21 @@ jobs:
           python3 -m venv --system-site-packages _venv
           _venv/bin/pip install --quiet pytest pyobjc-framework-Quartz pyobjc-framework-Cocoa
           PATH="$PWD/_venv/bin:$PATH" tests/run.sh _build -rs
+          # Installed as docs/BUILDING.md says, with libghostty-vt built in.
+          (
+            unset LIBGHOSTTY_VT_LIBDIR
+            prefix=$RUNNER_TEMP/gtkghostty
+            PKG_CONFIG_PATH=~/deps/ghostty-vt/lib/pkgconfig meson setup _install \
+              --prefix="$prefix" --libdir=lib -Dbuiltin_libghostty_vt=true
+            meson install -C _install
+            otool -L "$prefix/lib/libgtkghostty-1.0.dylib"
+            if otool -L "$prefix/lib/libgtkghostty-1.0.dylib" | grep ghostty-vt; then exit 1; fi
+            export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
+            export DYLD_LIBRARY_PATH="$prefix/lib" GI_TYPELIB_PATH="$prefix/lib/girepository-1.0"
+            cc examples/terminal.c $(pkg-config --cflags --libs gtkghostty) -o "$RUNNER_TEMP/terminal"
+            _venv/bin/python -m pytest -q tests/test_exports.py tests/test_terminal.py
+          )
+
           # The last release's own tests, with this library.
           tag=$(cat tests/compat/baseline)
           git fetch --depth 1 origin "refs/tags/$tag:refs/tags/$tag"

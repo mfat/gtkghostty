@@ -29,12 +29,13 @@ prefix=$work/$name
 python3 "$here/packaging/windows/build-libghostty-vt.py" \
     --target "$arch-linux-gnu.$glibc" --prefix "$prefix"
 
-# Relocatable pkg-config files; the static archive stays out (the bundle is
-# for linking the shared library), and so does CMake's absolute config.
+# Relocatable pkg-config files; CMake's config is absolute and stays out. The
+# static library is for gtkghostty's builtin_libghostty_vt option.
 for pc in "$prefix"/lib/pkgconfig/*.pc; do
     sed -i "s|^prefix=.*|prefix=\${pcfiledir}/../..|" "$pc"
 done
-rm -rf "$prefix/lib/cmake" "$prefix"/lib/*.a "$prefix/lib/pkgconfig/libghostty-vt-static.pc"
+rm -rf "$prefix/lib/cmake"
+test -f "$prefix/lib/libghostty-vt.a"
 sed -i '/^Requires.private: libghostty-vt-static.pc/d' "$prefix/lib/pkgconfig/libghostty-vt.pc"
 
 # Refuse an archive that needs a newer glibc than promised.

@@ -10,7 +10,10 @@ python = import('python').find_installation('python3', modules: ['gi', 'pytest']
 if python.found()
   env = environment()
   env.prepend('GI_TYPELIB_PATH', meson.project_build_root() / 'src')
-  libdirs = [meson.project_build_root() / 'src', libghostty_vt.get_variable('libdir')]
+  libdirs = [meson.project_build_root() / 'src']
+  if not vt_builtin
+    libdirs += libghostty_vt.get_variable('libdir')
+  endif
   env.prepend(host_machine.system() == 'darwin' ? 'DYLD_LIBRARY_PATH' : 'LD_LIBRARY_PATH', libdirs)
   env.set('PYTHONDONTWRITEBYTECODE', '1')
 

@@ -23,13 +23,34 @@ assert terminal.get_text() == "installed"'
     (cd / && GI_TYPELIB_PATH="$libs/girepository-1.0" LD_LIBRARY_PATH="$libs" python3 -W ignore -c "$use") || return 1
     echo "$mode install: ok from Python"
   done
+  # With libghostty-vt built in, nothing else is needed, to compile or to run.
+  if pkg-config --exists libghostty-vt-static; then
+    prefix=$2/installed-builtin
+    [ -f "$2/build-builtin/build.ninja" ] || \
+      meson setup "$2/build-builtin" "$1" --prefix="$prefix" --libdir=lib -Dbuiltin_libghostty_vt=true \
+        >>"$2/build.log" || return 1
+    meson install -C "$2/build-builtin" >>"$2/build.log" || return 1
+    (
+      unset LD_LIBRARY_PATH LIBGHOSTTY_VT_LIBDIR
+      export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
+      ${CC:-cc} -Wall -Werror "$1/tests/compat/consumer.c" $(pkg-config --cflags --libs gtkghostty) \
+        -o "$2/consumer-builtin" || exit 1
+      export LD_LIBRARY_PATH="$prefix/lib" GI_TYPELIB_PATH="$prefix/lib/girepository-1.0"
+      cd /
+      if ldd "$prefix/lib/libgtkghostty-1.so.0" | grep ghostty-vt; then exit 1; fi
+      python3 -W ignore -c "$use" &&
+      "$2/consumer-builtin" &&
+      python3 -m pytest -q -p no:cacheprovider -W ignore "$1/tests/test_exports.py"
+    ) || return 1
+    echo "built-in install: ok"
+  fi
   # A private copy brings nothing for compiling.
   [ -z "$(find "$2/installed-private" -name '*.h' -o -name '*.pc' -o -name '*.gir')" ] || return 1
   # Headers and library as pkg-config gives them.
   (
     export PKG_CONFIG_PATH="$2/installed-system/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
     unset LD_LIBRARY_PATH
-    ${CC:-cc} "$1/examples/terminal.c" $(pkg-config --cflags --libs gtkghostty) -o "$2/example-installed"
+    ${CC:-cc} "$1/examples/terminal.c" $(pkg-config --cflags --libs gtkghostty) -o "$2/example-installed" &&
     ${CC:-cc} -Wall -Werror "$1/tests/compat/consumer.c" $(pkg-config --cflags --libs gtkghostty) \
       -o "$2/consumer-installed"
   ) || return 1

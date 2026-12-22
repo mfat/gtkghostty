@@ -32,6 +32,7 @@ libgtkghostty = shared_library('gtkghostty-' + api_version,
   c_args: ['-DG_LOG_DOMAIN="GtkGhostty"', '-DGTK_GHOSTTY_COMPILATION',
            '-DGTK_GHOSTTY_VERSION="@0@"'.format(meson.project_version())],
   gnu_symbol_visibility: 'hidden',
+  link_args: vt_link_args,
   install: true,
   # libgtkghostty-1.so.0 on Linux and macOS; on Windows a soversion would
   # rename the DLL (gtkghostty-1-0.dll) that applications bundle by name.
@@ -80,6 +81,6 @@ if not private_install
   description: 'GTK4 terminal widget over libghostty-vt',
   subdirs: 'gtkghostty-' + api_version,
   requires: ['gtk4'],
-  requires_private: ['libghostty-vt'],
+  requires_private: vt_builtin ? [] : ['libghostty-vt'],
   )
 endif

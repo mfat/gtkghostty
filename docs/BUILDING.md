@@ -58,8 +58,21 @@ python3 examples/pty_demo.py
 
 ### Installing
 
-libghostty-vt is a separate library, and programs that use gtkghostty need to find it. When it is in
-a folder of its own, as above, let gtkghostty remember where:
+libghostty-vt is a separate library, and programs that use gtkghostty need to find it. No distribution
+is known to package it yet, so there are two ways.
+
+**Built in:** `-Dbuiltin_libghostty_vt=true` makes it part of gtkghostty, and nothing else is needed.
+This is for packages where there is none of libghostty-vt (a PPA, COPR or the AUR) and for
+applications that ship their own copy. A fix in libghostty-vt then needs a new build of gtkghostty,
+and the package has to carry libghostty-vt's licence (`share/licenses/libghostty-vt`).
+
+```sh
+PKG_CONFIG_PATH=$HOME/.local/opt/ghostty-vt/lib/pkgconfig meson setup _install \
+  --prefix=$HOME/.local/opt/gtkghostty --libdir=lib -Dbuiltin_libghostty_vt=true
+meson install -C _install
+```
+
+**Separate**, the default. When it is in a folder of its own, as above, let gtkghostty remember where:
 
 ```sh
 vt=$HOME/.local/opt/ghostty-vt/lib
@@ -95,6 +108,23 @@ ninja -C _build
 
 To run from the build tree, set `GI_TYPELIB_PATH` as on Linux and `DYLD_LIBRARY_PATH` instead of
 `LD_LIBRARY_PATH`.
+
+To install it, with libghostty-vt built in so that nothing else has to be found:
+
+```sh
+PKG_CONFIG_PATH=~/.local/opt/ghostty-vt/lib/pkgconfig meson setup _install \
+  --prefix=$HOME/.local/opt/gtkghostty --libdir=lib -Dbuiltin_libghostty_vt=true
+meson install -C _install
+```
+
+To use it:
+
+```sh
+prefix=$HOME/.local/opt/gtkghostty
+export PKG_CONFIG_PATH=$prefix/lib/pkgconfig
+export DYLD_LIBRARY_PATH=$prefix/lib GI_TYPELIB_PATH=$prefix/lib/girepository-1.0
+cc examples/terminal.c $(pkg-config --cflags --libs gtkghostty) -o terminal && ./terminal
+```
 
 ## 4. Windows
 

@@ -11,7 +11,23 @@ project('gtkghostty', 'c',
 gnome = import('gnome')
 
 gtk = dependency('gtk4', version: '>= 4.14')
-libghostty_vt = dependency('libghostty-vt', version: '>= 1.0.0')
+
+# Built in, libghostty-vt stays private: only gtkghostty's own functions are
+# exported, so an application can load another copy without a clash.
+vt_builtin = get_option('builtin_libghostty_vt')
+vt_link_args = []
+if vt_builtin
+  if host_machine.system() == 'windows'
+    error('builtin_libghostty_vt is for Linux and macOS; on Windows ship ghostty-vt.dll')
+  endif
+  libghostty_vt = declare_dependency(
+    dependencies: dependency('libghostty-vt-static', version: '>= 1.0.0'),
+    compile_args: '-DGHOSTTY_STATIC',
+  )
+  vt_link_args = host_machine.system() == 'darwin' ? ['-Wl,-exported_symbol,_gtk_ghostty_*'] : ['-Wl,--exclude-libs,ALL']
+else
+  libghostty_vt = dependency('libghostty-vt', version: '>= 1.0.0')
+endif
 
 cc = meson.get_compiler('c')
 add_project_arguments(
