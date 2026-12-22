@@ -2,6 +2,12 @@
 
 The names below are those of the C API; other languages use their own spelling.
 
+## Unreleased
+
+### New
+
+- **Touchpad speed:** `touchpad-scroll-speed` sets how far a touchpad scrolls (default 1, as far as the finger moves), apart from the mouse wheel's `wheel-scroll-lines`.
+
 ## 0.11.0 (2026-12-22)
 
 ### New

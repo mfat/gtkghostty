@@ -127,6 +127,18 @@ def test_a_wheel_notch_scrolls_the_set_number_of_lines():
     assert moved == [3, 7], moved
 
 
+def test_touchpad_scroll_speed():
+    # Only the setting: no touchpad here to scroll with.
+    term = GtkGhostty.Terminal()
+    changes = []
+    term.connect("notify::touchpad-scroll-speed", lambda *a: changes.append(term.props.touchpad_scroll_speed))
+    assert term.get_touchpad_scroll_speed() == 1.0
+    for speed in (2.5, 2.5, 0, 100):
+        term.set_touchpad_scroll_speed(speed)
+    assert changes == [2.5, 0.1, 10.0], "within its range, and told of each change once"
+    assert term.props.wheel_scroll_lines == 3, "apart from the wheel"
+
+
 def test_ctrl_alt_space_is_escape_nul(focused_terminal):
     # Midnight Commander and Emacs bind it; it is not an AltGr character.
     term, sent = focused_terminal

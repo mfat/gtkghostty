@@ -77,6 +77,7 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.AccessibleText, Gtk.Buildable, Gt
         scroll_on_keystroke: bool
         scroll_on_output: bool
         title: typing.Optional[str]
+        touchpad_scroll_speed: float
         wheel_scroll_lines: int
     props: Props
     def __init__(self, **properties: typing.Any) -> None: ...
@@ -112,6 +113,7 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.AccessibleText, Gtk.Buildable, Gt
     def get_selected_text(self) -> typing.Optional[str]: """What copy_clipboard() would copy, with lines the terminal wrapped joined again."""
     def get_text(self) -> str: """Everything in the terminal as plain text, history included. A line the terminal wrapped is one line per row."""
     def get_title(self) -> typing.Optional[str]: """The window title the program set (OSC 0 or 2)."""
+    def get_touchpad_scroll_speed(self) -> float: """Gets the Terminal 'touchpad-scroll-speed' property."""
     def get_wheel_scroll_lines(self) -> int: """Gets the Terminal 'wheel-scroll-lines' property."""
     def has_selection(self) -> bool: """Whether text is selected, for example to enable a Copy action."""
     def hyperlink_at(self, x: float, y: float) -> typing.Optional[str]: """The link a program attached to the text (OSC 8) at a position, for example to open it on a click. For links that are only text, see get_line_at()."""
@@ -146,6 +148,7 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.AccessibleText, Gtk.Buildable, Gt
     def set_scroll_on_keystroke(self, value: bool) -> None: """Sets the Terminal 'scroll-on-keystroke' property."""
     def set_scroll_on_output(self, value: bool) -> None: """Sets the Terminal 'scroll-on-output' property."""
     def set_scrollback_lines(self, lines: int) -> None: """Sets how much history is kept; 0 keeps none."""
+    def set_touchpad_scroll_speed(self, speed: float) -> None: """Sets the Terminal 'touchpad-scroll-speed' property."""
     def set_wheel_scroll_lines(self, lines: int) -> None: """Sets the Terminal 'wheel-scroll-lines' property."""
     def unselect_all(self) -> None: """Clears the selection."""
     @typing.overload
