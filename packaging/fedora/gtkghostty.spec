@@ -73,6 +73,9 @@ export PKG_CONFIG_PATH=$PWD/libghostty-vt/lib/pkgconfig
 
 %check
 export GDK_BACKEND=x11
+# Drawn in software: a build machine has no graphics, and starting OpenGL
+# there can abort inside GTK.
+export GDK_DISABLE=gl,vulkan
 xvfb-run -a meson test -C %{_vpath_builddir} --print-errorlogs
 
 %files
