@@ -1,0 +1,20 @@
+#!/usr/bin/make -f
+# Neither Debian nor Ubuntu has libghostty-vt: it is built in. build-deb.sh
+# says where it is, in VT_DIR.
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export PKG_CONFIG_PATH = $(VT_DIR)/lib/pkgconfig
+
+%:
+	dh $@ --buildsystem=meson
+
+override_dh_auto_configure:
+	dh_auto_configure -- -Dbuiltin_libghostty_vt=true -Dvapi=true
+
+override_dh_auto_test:
+	GDK_BACKEND=x11 xvfb-run -a dh_auto_test
+
+execute_after_dh_auto_install:
+	for package in libgtkghostty-1-0; do \
+	  install -Dm644 -t debian/$$package/usr/share/doc/$$package/libghostty-vt \
+	    $(VT_DIR)/share/licenses/libghostty-vt/*; \
+	done

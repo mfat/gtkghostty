@@ -101,7 +101,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             meson ninja-build pkgconf libgtk-4-dev gobject-introspection \
             libgirepository1.0-dev python3-gi python3-pytest gir1.2-gtk-4.0 \
-            xvfb xauth xdotool x11-xserver-utils binutils abigail-tools
+            xvfb xauth xdotool x11-xserver-utils binutils abigail-tools \
+            debhelper dh-sequence-gir valac
 
       - name: Package libghostty-vt
         run: packaging/linux/package-libghostty-vt.sh ${{ matrix.arch }} dist
@@ -132,18 +133,48 @@ jobs:
           cat "$report"
           tests/compat/negative.sh _build
 
+      - name: Debian packages
+        run: |
+          packaging/debian/build-deb.sh "$(echo "$RUNNER_TEMP"/vt/libghostty-vt-*)" dist
+
       - uses: actions/upload-artifact@v4
         with:
           name: libghostty-vt-linux-${{ matrix.arch }}
           path: |
             dist/libghostty-vt-*-linux-*.tar.gz*
             dist/compatibility-*.txt
+            dist/*.deb
 
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.ref_name }}" dist/libghostty-vt-*-linux-*.tar.gz* dist/compatibility-*.txt --clobber
+        run: gh release upload "${{ github.ref_name }}" dist/libghostty-vt-*-linux-*.tar.gz* dist/compatibility-*.txt dist/*.deb --clobber
+
+  packages:
+    # The packages as users get them, each on a clean system. Arch and Fedora
+    # 46 have libghostty-vt; elsewhere it is built in.
+    needs: linux-libghostty-vt
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {image: "archlinux:base-devel", test: arch}
+          - {image: "fedora:44", test: fedora}
+          - {image: "fedora:rawhide", test: fedora}
+          - {image: "ubuntu:24.04", test: debian}
+          - {image: "debian:13", test: debian}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: libghostty-vt-linux-x86_64
+          path: _packages
+      - name: Build, install and use
+        run: |
+          docker run --rm -v "$PWD:/source:ro" ${{ matrix.image }} \
+            /source/packaging/${{ matrix.test }}/test.sh /source /source/_packages
 
   macos:
     # Homebrew GTK 4, as GTK apps on macOS usually get it. GTK runs on the

@@ -1,0 +1,58 @@
+Source: gtkghostty
+Section: libs
+Priority: optional
+Maintainer: mFat <mfat@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               dh-sequence-gir,
+               gobject-introspection,
+               libgirepository1.0-dev,
+               libgtk-4-dev (>= 4.14),
+               meson (>= 1.1),
+               pkgconf,
+               python3-gi <!nocheck>,
+               python3-pytest <!nocheck>,
+               valac,
+               x11-xserver-utils <!nocheck>,
+               xauth <!nocheck>,
+               xdotool <!nocheck>,
+               xvfb <!nocheck>
+Standards-Version: 4.7.0
+Homepage: https://github.com/mfat/gtkghostty
+Vcs-Git: https://github.com/mfat/gtkghostty.git
+Vcs-Browser: https://github.com/mfat/gtkghostty
+Rules-Requires-Root: no
+
+Package: libgtkghostty-1-0
+Architecture: amd64 arm64
+Multi-Arch: same
+Depends: ${misc:Depends}, ${shlibs:Depends}
+Description: GTK 4 terminal widget with Ghostty's terminal core
+ A terminal for GTK 4 applications: text, colours, images, scrollback,
+ selection, search, links and input methods. It shows any stream of bytes, and
+ can run a local program.
+
+Package: gir1.2-gtkghostty-1
+Section: introspection
+Architecture: amd64 arm64
+Multi-Arch: same
+Depends: ${gir:Depends}, ${misc:Depends}
+Description: GTK 4 terminal widget with Ghostty's terminal core - introspection
+ A terminal for GTK 4 applications: text, colours, images, scrollback,
+ selection, search, links and input methods.
+ .
+ This package is for using it from Python and other languages.
+
+Package: libgtkghostty-dev
+Section: libdevel
+Architecture: amd64 arm64
+Multi-Arch: same
+Depends: gir1.2-gtkghostty-1 (= ${binary:Version}),
+         libgtk-4-dev (>= 4.14),
+         libgtkghostty-1-0 (= ${binary:Version}),
+         ${gir:Depends},
+         ${misc:Depends}
+Description: GTK 4 terminal widget with Ghostty's terminal core - development
+ A terminal for GTK 4 applications: text, colours, images, scrollback,
+ selection, search, links and input methods.
+ .
+ This package has the headers and the bindings for Vala.

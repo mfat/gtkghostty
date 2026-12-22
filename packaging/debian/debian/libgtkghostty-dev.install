@@ -1,0 +1,5 @@
+usr/include/*
+usr/lib/*/libgtkghostty-1.so
+usr/lib/*/pkgconfig/*.pc
+usr/share/gir-1.0/*.gir
+usr/share/vala/vapi/*
