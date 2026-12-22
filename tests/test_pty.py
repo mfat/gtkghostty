@@ -267,6 +267,30 @@ def test_programs_do_not_inherit_ignored_signals():
     assert exits == [128 + signal.SIGINT] and "survived" not in term.get_text()
 
 
+WITHOUT_STANDARD_STREAMS = """
+import os, sys
+import gi
+gi.require_version("GtkGhostty", "1")
+from gi.repository import GLib, GtkGhostty
+for number in map(int, sys.argv[1:]):
+    os.close(number)
+pty = GtkGhostty.Pty.spawn(["/bin/sh", "-c", "test -t 0 && test -t 1 && test -t 2"], None, None, 60, 10)
+loop, result = GLib.MainLoop(), []
+pty.connect("exited", lambda _p, status: (result.append(status), loop.quit()))
+GLib.timeout_add_seconds(20, loop.quit)
+loop.run()
+os._exit(result[0] if result else 99)
+"""
+
+
+@pytest.mark.skipif(WINDOWS, reason="POSIX descriptors")
+@pytest.mark.parametrize("closed", ["0", "1", "2", "0 1 2"])
+def test_programs_get_a_terminal_when_the_application_closed_its_own_streams(closed):
+    done = subprocess.run([sys.executable, "-W", "ignore", "-c", WITHOUT_STANDARD_STREAMS, *closed.split()],
+                          timeout=60)
+    assert done.returncode == 0
+
+
 def cksum(data):
     return subprocess.run(["cksum"], input=data, capture_output=True, check=True).stdout.decode().split()[0]
 

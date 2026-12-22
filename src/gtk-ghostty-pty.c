@@ -435,14 +435,15 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
         }
       if (ioctl (slave, TIOCSCTTY, 0) != 0)  /* make it the session's terminal */
         _exit (127);
-      dup2 (slave, 0);
-      dup2 (slave, 1);
-      dup2 (slave, 2);
+      /* Before the terminal takes 0 to 2: in an application that closed one
+       * of those, the master may have that number. */
+      close (master);
+      if (dup2 (slave, 0) < 0 || dup2 (slave, 1) < 0 || dup2 (slave, 2) < 0)
+        _exit (127);
       if (slave > 2)
         close (slave);
       else
         fcntl (slave, F_SETFD, 0);  /* dup2 onto itself keeps O_CLOEXEC */
-      close (master);
       if (cwd != NULL && chdir (cwd) != 0)
         _exit (127);
       if (child_envp != NULL)
