@@ -91,6 +91,8 @@ it when the button is let go, as VTE does: what was on the screen is what gets c
 
 ## Not done yet
 
+For what libghostty-vt offers beyond this, see the [roadmap](ROADMAP.md).
+
 - Accessibility: colours and text styles are not reported.
 - Search selects one hit and does not highlight all of them.
 - `encoding` covers ASCII-compatible legacy encodings (Latin-1, Shift_JIS, GBK and the like)

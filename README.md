@@ -53,6 +53,7 @@ An application can also [ship its own copy](docs/BUILDING.md#installing), as the
 - [Moving from VTE](docs/FROM_VTE.md)
 - [API stability](docs/API_STABILITY.md): what stays compatible, and how it is checked
 - [Design](docs/DESIGN.md): how it works, platform notes, what is not done yet
+- [Roadmap](docs/ROADMAP.md): what could come next
 - [Changes](CHANGELOG.md), [Contributing](CONTRIBUTING.md), [Security](SECURITY.md)
 
 LGPL-2.1-or-later ([`COPYING`](COPYING)); credits in [`NOTICE`](NOTICE).
