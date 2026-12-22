@@ -11,7 +11,7 @@ makedepends=(gobject-introspection meson vala)
 checkdepends=(python-gobject python-pytest xdotool xorg-server-xvfb xorg-xauth xorg-xmodmap)
 optdepends=('python-gobject: use from Python')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('7e32f5d4f1709048844de8f102244eb6bc1959a6f85e422e1cbe074034ac065d')
 
 build() {
   arch-meson "$pkgname-$pkgver" build -Dvapi=true
