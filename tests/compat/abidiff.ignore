@@ -1,0 +1,9 @@
+# Intentional ABI changes since the baseline release, each with its reason.
+# Empty this when the baseline moves on. Never add an entry only to make the
+# check pass: docs/API_STABILITY.md says what may change.
+
+# 0.10: write() and write_data() returned nothing and now say whether the data
+# was taken. A program compiled for the old ones ignores the result.
+[suppress_function]
+  name_regexp = ^gtk_ghostty_pty_write(_data)?$
+  change_kind = function-subtype-change

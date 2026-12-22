@@ -76,7 +76,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             meson ninja-build pkgconf libgtk-4-dev gobject-introspection \
             libgirepository1.0-dev python3-gi python3-pytest gir1.2-gtk-4.0 \
-            xvfb xauth xdotool x11-xserver-utils binutils
+            xvfb xauth xdotool x11-xserver-utils binutils abigail-tools
 
       - name: Package libghostty-vt
         run: packaging/linux/package-libghostty-vt.sh ${{ matrix.arch }} dist
@@ -90,6 +90,20 @@ jobs:
           PKG_CONFIG_PATH="$vt/lib/pkgconfig" meson setup _build
           meson compile -C _build
           LIBGHOSTTY_VT_LIBDIR="$vt/lib" xvfb-run -a tests/run.sh _build -rs
+
+      # Programs built for the release named in tests/compat/baseline must work
+      # with this library unchanged; and the check must notice when they do not.
+      - name: Compatibility with the last release
+        env:
+          GDK_BACKEND: x11
+        run: |
+          tag=$(cat tests/compat/baseline)
+          git fetch --depth 1 origin "refs/tags/$tag:refs/tags/$tag"
+          git worktree add "$RUNNER_TEMP/baseline" "$tag"
+          vt=$(echo "$RUNNER_TEMP"/vt/libghostty-vt-*)
+          export PKG_CONFIG_PATH="$vt/lib/pkgconfig" LIBGHOSTTY_VT_LIBDIR="$vt/lib"
+          xvfb-run -a tests/compat/check.sh "$RUNNER_TEMP/baseline" _build
+          tests/compat/negative.sh _build
 
       - uses: actions/upload-artifact@v4
         with:

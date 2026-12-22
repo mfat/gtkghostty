@@ -36,6 +36,7 @@ Linux and macOS: [build from source](docs/BUILDING.md).
 ## More
 
 - [Building](docs/BUILDING.md)
+- [API stability](docs/API_STABILITY.md): what stays compatible, and how it is checked
 - [Design](docs/DESIGN.md): how it works, platform notes, what is not done yet
 
 LGPL-2.1-or-later ([`COPYING`](COPYING)); credits in [`NOTICE`](NOTICE).
