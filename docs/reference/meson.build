@@ -8,6 +8,16 @@ config = configure_file(
   configuration: {'VERSION': meson.project_version()},
 )
 
+# These are read on GitHub too, where a title for gi-docgen would show as text.
+fs = import('fs')
+foreach page, title : {'API_STABILITY.md': 'API and ABI stability', 'FROM_VTE.md': 'Moving from VTE'}
+  configure_file(
+    input: 'page.md.in',
+    output: page,
+    configuration: {'TITLE': title, 'TEXT': fs.read('..' / page)},
+  )
+endforeach
+
 custom_target('reference',
   input: [config, gir[0]],
   output: 'gtkghostty-' + api_version,
@@ -16,10 +26,10 @@ custom_target('reference',
     '--config=@INPUT0@',
     '--output-dir=@OUTPUT@', '--no-namespace-dir',
     '--content-dir=' + meson.current_source_dir(),
-    '--content-dir=' + meson.current_source_dir() / '..',
+    '--content-dir=' + meson.current_build_dir(),
     '@INPUT1@',
   ],
-  depend_files: ['start.md', '../FROM_VTE.md', '../API_STABILITY.md'],
+  depend_files: ['start.md', '../API_STABILITY.md', '../FROM_VTE.md'],
   build_by_default: true,
   install: true,
   install_dir: get_option('datadir') / 'doc',

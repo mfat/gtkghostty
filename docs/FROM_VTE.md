@@ -1,6 +1,3 @@
-Title: Moving from VTE
-Slug: from-vte
-
 # Moving from VTE
 
 For an application that uses `Vte.Terminal` with GTK 4. Most of it is renaming. Two things work
