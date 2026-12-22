@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import ast
 import os
 import subprocess
 import sys
@@ -33,3 +34,20 @@ def test_stubs_are_up_to_date(tmp_path):
                    check=True, capture_output=True)
     assert fresh.read_text(encoding="utf-8") == COMMITTED.read_text(encoding="utf-8"), (
         "stubs are stale: run python3 tools/gen_stubs.py <build>/src/GtkGhostty-1.gir")
+
+
+def test_stubs_import_every_namespace_they_name():
+    tree = ast.parse(COMMITTED.read_text(encoding="utf-8"))
+    imported = {alias.name for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))
+                for alias in node.names}
+    used = {node.value.id for node in ast.walk(tree)
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)}
+    assert used <= imported
+
+
+def test_stubs_say_what_may_be_none_and_what_handlers_return():
+    stub = COMMITTED.read_text(encoding="utf-8")
+    for prop in ("title: typing.Optional[str]", "current_directory_uri: typing.Optional[str]",
+                 "encoding: typing.Optional[str]", "context_menu_model: typing.Optional[Gio.MenuModel]"):
+        assert f"        {prop}\n" in stub
+    assert 'Literal["unsafe-paste"], handler: typing.Callable[[Terminal, str], bool]' in stub
