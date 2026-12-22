@@ -12,8 +12,10 @@ printed. `script -c program log.txt` records that.
 See [docs/BUILDING.md](docs/BUILDING.md), then:
 
 ```sh
-xvfb-run -a meson test -C _build --print-errorlogs
+GDK_BACKEND=x11 xvfb-run -a meson test -C _build --print-errorlogs
 ```
+
+The first setting matters: without it the keyboard tests are skipped.
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how the code is laid out and the rules it follows.
 

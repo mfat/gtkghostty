@@ -38,16 +38,49 @@ PKG_CONFIG_PATH=~/.local/opt/ghostty-vt/lib/pkgconfig meson setup _build
 ninja -C _build
 ```
 
-Install it with `meson setup _build --prefix=/usr/local` and `meson install -C _build`. Run the
-tests with `xvfb-run -a meson test -C _build`. `-Ddocumentation=true` also builds the API
-reference, with gi-docgen, `-Dvapi=true` the Vala bindings, with vapigen. An application that ships its own copy adds `-Dprivate_libdir=myapp`: only the library and typelib
-are installed, into `<libdir>/myapp`. Or run it from the build tree:
+Run the tests with:
+
+```sh
+GDK_BACKEND=x11 xvfb-run -a meson test -C _build --print-errorlogs
+```
+
+Without `GDK_BACKEND=x11` the keyboard tests are skipped, and on a Wayland desktop the test windows
+open there. `-Ddocumentation=true` also builds the API reference, with gi-docgen, and `-Dvapi=true`
+the Vala bindings, with vapigen.
+
+To try it without installing:
 
 ```sh
 export GI_TYPELIB_PATH=$PWD/_build/src
 export LD_LIBRARY_PATH=$PWD/_build/src:$HOME/.local/opt/ghostty-vt/lib
 python3 examples/pty_demo.py
 ```
+
+### Installing
+
+libghostty-vt is a separate library, and programs that use gtkghostty need to find it. When it is in
+a folder of its own, as above, let gtkghostty remember where:
+
+```sh
+vt=$HOME/.local/opt/ghostty-vt/lib
+PKG_CONFIG_PATH=$vt/pkgconfig meson setup _install --prefix=$HOME/.local/opt/gtkghostty --libdir=lib \
+  -Dc_link_args=-Wl,-rpath,$vt
+meson install -C _install
+```
+
+Distribution packages, with libghostty-vt where the system looks for libraries, leave the last option
+out. Then, to use this copy:
+
+```sh
+prefix=$HOME/.local/opt/gtkghostty
+export PKG_CONFIG_PATH=$prefix/lib/pkgconfig:$HOME/.local/opt/ghostty-vt/lib/pkgconfig
+export LD_LIBRARY_PATH=$prefix/lib GI_TYPELIB_PATH=$prefix/lib/girepository-1.0
+cc examples/terminal.c $(pkg-config --cflags --libs gtkghostty) -o terminal && ./terminal
+```
+
+An application that ships its own copy adds `-Dprivate_libdir=myapp`: only the library and typelib
+are installed, into `<libdir>/myapp`. It ships libghostty-vt too, and makes sure that both are found:
+for example, both in that folder, with `-Dc_link_args='-Wl,-rpath,$ORIGIN'`.
 
 ## 3. macOS
 

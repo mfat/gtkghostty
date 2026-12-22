@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Copyright 2026 mFat <newmfat@gmail.com> and the gtkghostty contributors
-# meson test -C _build; without a desktop: xvfb-run -a meson test -C _build
+# GDK_BACKEND=x11 xvfb-run -a meson test -C _build
 test('accessible',
   executable('test-accessible', 'test_accessible.c', dependencies: [gtk, libghostty_vt]),
 )

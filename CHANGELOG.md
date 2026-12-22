@@ -30,6 +30,8 @@ The names below are those of the C API; other languages use their own spelling.
 - Windows: writing to a program that does not read cannot block the main thread, and closing the console is really waited for.
 - `gtk_ghostty_terminal_hyperlink_extent_at()` counted the padding twice.
 - Programs started with an ignored SIGINT, as from a script's background job, could not be stopped with Ctrl+C.
+- Programs got no terminal for input or output when the application had closed its own standard input, output or error.
+- The building guide covers how an installed copy finds libghostty-vt.
 - Python stubs: a missing import, properties that may be `None`, enumeration members.
 
 ## 0.9.0 (2026-12-21)

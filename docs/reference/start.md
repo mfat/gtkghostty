@@ -12,6 +12,9 @@ program in it, [class@GtkGhostty.Pty].
 cc program.c $(pkg-config --cflags --libs gtkghostty)
 ```
 
+If the compiler or the program cannot find a library, see
+[Installing](https://github.com/mfat/gtkghostty/blob/main/docs/BUILDING.md#installing).
+
 From Python and other languages, use the `GtkGhostty` namespace, version `1`.
 
 ## A terminal with a shell
