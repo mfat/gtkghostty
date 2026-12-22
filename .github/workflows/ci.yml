@@ -162,6 +162,7 @@ jobs:
           - {image: "archlinux:base-devel", test: arch}
           - {image: "fedora:44", test: fedora}
           - {image: "fedora:rawhide", test: fedora}
+          - {image: "almalinux:10", test: fedora}
           - {image: "ubuntu:24.04", test: debian}
           - {image: "debian:13", test: debian}
     runs-on: ubuntu-24.04

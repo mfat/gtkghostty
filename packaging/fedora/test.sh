@@ -4,6 +4,10 @@
 # Build, test, install and use the Fedora package, in a throwaway container:
 #   test.sh SOURCE ARCHIVES   (libghostty-vt-*.tar.gz, for Fedora before 46)
 set -euo pipefail
+if [ -e /etc/almalinux-release ]; then  # as COPR's EPEL 10
+  dnf -q -y install epel-release 'dnf-command(config-manager)' >/dev/null
+  dnf config-manager --set-enabled crb
+fi
 source=$1
 version=$(sed -n "s/^  version: '\(.*\)',$/\1/p" "$source/meson.build")
 spec=$source/packaging/fedora/gtkghostty.spec
@@ -24,7 +28,12 @@ done
 dnf -q -y builddep "$spec" >/dev/null
 rpmbuild -ba "$spec"
 rpmlint "$(rpm --eval '%{_rpmdir}')"/*/*.rpm || true
-dnf -q -y install "$(rpm --eval '%{_rpmdir}')"/*/gtkghostty-{"$version",devel}*.rpm gcc
+dnf -q -y install "$(rpm --eval '%{_rpmdir}')"/*/gtkghostty-{"$version",devel}*.rpm gcc >/dev/null
 rpm -q gtkghostty gtkghostty-devel
-xvfb-run -a python3 -W ignore "$source/packaging/try.py"
+dnf -q -y install python3-gobject >/dev/null
+if command -v xvfb-run >/dev/null; then
+  xvfb-run -a python3 -W ignore "$source/packaging/try.py"
+else
+  python3 -W ignore -c 'import gi; gi.require_version("GtkGhostty", "1"); from gi.repository import GtkGhostty; print("loads, version 0.%d" % GtkGhostty.get_minor_version())'
+fi
 cc "$source/examples/terminal.c" $(pkg-config --cflags --libs gtkghostty) -o /tmp/terminal

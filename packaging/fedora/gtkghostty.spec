@@ -5,6 +5,8 @@
 %else
 %bcond builtin_vt 1
 %endif
+# The tests open windows; RHEL 10 has no X server to do that on.
+%bcond check %{undefined rhel}
 %global vt_version 1.0.0
 
 Name:           gtkghostty
@@ -29,13 +31,14 @@ Provides:       bundled(libghostty-vt) = %{vt_version}
 %else
 BuildRequires:  pkgconfig(libghostty-vt) >= 1.0.0
 %endif
-# Tests
+%if %{with check}
 BuildRequires:  python3-gobject
 BuildRequires:  python3-pytest
 BuildRequires:  xauth
 BuildRequires:  xdotool
 BuildRequires:  xmodmap
 BuildRequires:  xorg-x11-server-Xvfb
+%endif
 
 %description
 A terminal for GTK 4 applications: text, colours, images, scrollback,
@@ -71,12 +74,14 @@ export PKG_CONFIG_PATH=$PWD/libghostty-vt/lib/pkgconfig
 %install
 %meson_install
 
+%if %{with check}
 %check
 export GDK_BACKEND=x11
 # Drawn in software: a build machine has no graphics, and starting OpenGL
 # there can abort inside GTK.
 export GDK_DISABLE=gl,vulkan
 xvfb-run -a meson test -C %{_vpath_builddir} --print-errorlogs
+%endif
 
 %files
 %license COPYING NOTICE
