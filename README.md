@@ -31,13 +31,41 @@ and `reply` signals back. See [`examples/`](examples/); Python type stubs are in
 
 ## Install
 
-| System | How |
-|---|---|
-| Debian 13, Ubuntu 24.04 and newer | Add the [APT repository](https://github.com/mfat/sshpilot-ppa#readme), then `sudo apt install gir1.2-gtkghostty-1` for Python or `libgtkghostty-dev` for C and Vala |
-| Fedora 43 and newer, EPEL 10 | `sudo dnf copr enable mahdif62/sshpilot`, then `sudo dnf install gtkghostty` for Python or `gtkghostty-devel` for C and Vala |
-| Arch Linux | [`gtkghostty`](https://aur.archlinux.org/packages/gtkghostty) in the AUR |
-| Windows | Unzip a [release](https://github.com/mfat/gtkghostty/releases) over its gvsbuild GTK |
-| macOS, other Linux | [Build from source](docs/BUILDING.md) |
+**Debian 13, Ubuntu 24.04 and newer** ([APT repository](https://github.com/mfat/sshpilot-ppa)):
+
+```sh
+curl -fsSL https://mfat.github.io/sshpilot-ppa/pubkey.gpg | sudo gpg --dearmor -o /usr/share/keyrings/sshpilot-ppa.gpg
+echo "deb [signed-by=/usr/share/keyrings/sshpilot-ppa.gpg] https://mfat.github.io/sshpilot-ppa any main" | sudo tee /etc/apt/sources.list.d/sshpilot-ppa.list
+sudo apt update
+sudo apt install gir1.2-gtkghostty-1   # for Python
+sudo apt install libgtkghostty-dev     # for C and Vala
+```
+
+**Fedora 43 and newer, EPEL 10** ([COPR](https://copr.fedorainfracloud.org/coprs/mahdif62/sshpilot/)):
+
+```sh
+sudo dnf copr enable mahdif62/sshpilot
+sudo dnf install gtkghostty         # for Python
+sudo dnf install gtkghostty-devel   # for C and Vala
+```
+
+**Arch Linux** ([AUR](https://aur.archlinux.org/packages/gtkghostty)), with an AUR helper such as yay:
+
+```sh
+yay -S gtkghostty
+```
+
+or without one:
+
+```sh
+git clone https://aur.archlinux.org/gtkghostty.git
+cd gtkghostty
+makepkg -si
+```
+
+**Windows:** unzip a [release](https://github.com/mfat/gtkghostty/releases) over its gvsbuild GTK.
+
+**macOS and other Linux:** [build from source](docs/BUILDING.md).
 
 An application can also [ship its own copy](docs/BUILDING.md#installing), as the ones below do.
 
