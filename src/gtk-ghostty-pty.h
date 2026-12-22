@@ -42,10 +42,10 @@ void           gtk_ghostty_pty_child_exited (GtkGhosttyPty     *self,
                                             int                 status);
 
 GTK_GHOSTTY_API
-void           gtk_ghostty_pty_write       (GtkGhosttyPty      *self,
+gboolean       gtk_ghostty_pty_write       (GtkGhosttyPty      *self,
                                             GBytes             *data);
 GTK_GHOSTTY_API
-void           gtk_ghostty_pty_write_data  (GtkGhosttyPty      *self,
+gboolean       gtk_ghostty_pty_write_data  (GtkGhosttyPty      *self,
                                             const guint8       *data,
                                             gsize               length);
 GTK_GHOSTTY_API

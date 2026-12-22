@@ -15,7 +15,8 @@
  * Windows: Microsoft's "Creating a Pseudoconsole session" recipe. The three
  * pseudo-console calls come from a bundled conpty.dll (which starts the
  * OpenConsole.exe beside it) when one is found, else from kernel32. Output
- * is read on a thread. ClosePseudoConsole on Windows 10 waits for conhost,
+ * is read on a thread and input written on another, from the same kind of
+ * queue. ClosePseudoConsole on Windows 10 waits for conhost,
  * which waits until its last frame is written to the output pipe, so the
  * console is closed on its own thread while the reader keeps draining.
  *
@@ -49,11 +50,18 @@ extern char **environ;
 #endif
 
 #define READ_SIZE (64 * 1024)
+#define CHUNK_SIZE (64 * 1024)
+/* With this much input waiting, more is refused. A write that starts below
+ * it is taken whole, so one large paste is never cut or turned away. */
+#define INPUT_LIMIT (16 * 1024 * 1024)
+/* The most written before the main loop gets a turn (POSIX). */
+#define FLUSH_MAX (1024 * 1024)
 
 enum
 {
   SIGNAL_OUTPUT,
   SIGNAL_EXITED,
+  SIGNAL_WRITABLE,
   N_SIGNALS
 };
 
@@ -62,6 +70,89 @@ static guint signals[N_SIGNALS];
 #ifdef G_OS_WIN32
 typedef struct _Io Io;
 #endif
+
+/* Input the program has not taken yet, in chunks: taking some off the front
+ * never moves the rest. */
+typedef struct
+{
+  gsize start, end;        /* the unwritten part of data */
+  guint8 data[CHUNK_SIZE];
+} Chunk;
+
+typedef struct
+{
+  GQueue chunks;
+  gsize length;
+  gboolean refused;        /* a write was turned away: say when there is room */
+} InputQueue;
+
+static gboolean
+input_queue_push (InputQueue *queue, const guint8 *data, gsize length)
+{
+  if (queue->length >= INPUT_LIMIT)
+    {
+      queue->refused = TRUE;
+      return FALSE;
+    }
+  while (length > 0)
+    {
+      Chunk *chunk = g_queue_peek_tail (&queue->chunks);
+      gsize n;
+      if (chunk == NULL || chunk->end == CHUNK_SIZE)
+        {
+          chunk = g_new (Chunk, 1);
+          chunk->start = chunk->end = 0;
+          g_queue_push_tail (&queue->chunks, chunk);
+        }
+      n = MIN (length, CHUNK_SIZE - chunk->end);
+      memcpy (chunk->data + chunk->end, data, n);
+      chunk->end += n;
+      queue->length += n;
+      data += n;
+      length -= n;
+    }
+  return TRUE;
+}
+
+/* The next bytes to write, or NULL. They stay where they are until consumed,
+ * also when more is pushed. */
+static const guint8 *
+input_queue_peek (InputQueue *queue, gsize *length)
+{
+  Chunk *chunk = g_queue_peek_head (&queue->chunks);
+  if (chunk == NULL)
+    return NULL;
+  *length = chunk->end - chunk->start;
+  return chunk->data + chunk->start;
+}
+
+static void
+input_queue_consume (InputQueue *queue, gsize length)
+{
+  Chunk *chunk = g_queue_peek_head (&queue->chunks);
+  chunk->start += length;
+  queue->length -= length;
+  if (chunk->start == chunk->end)
+    g_free (g_queue_pop_head (&queue->chunks));
+}
+
+static void
+input_queue_clear (InputQueue *queue)
+{
+  g_queue_clear_full (&queue->chunks, g_free);
+  queue->length = 0;
+  queue->refused = FALSE;
+}
+
+/* TRUE once after a refused write, when half the room is free again. */
+static gboolean
+input_queue_has_room_again (InputQueue *queue)
+{
+  if (!queue->refused || queue->length > INPUT_LIMIT / 2)
+    return FALSE;
+  queue->refused = FALSE;
+  return TRUE;
+}
 
 struct _GtkGhosttyPty
 {
@@ -73,6 +164,7 @@ struct _GtkGhosttyPty
   gboolean exit_seen;      /* the process ended */
   gboolean eof;            /* the last output was read */
   gboolean exited_emitted;
+  gboolean input_lost;     /* the attached terminal's input was refused, and that was logged */
   int status;
 
 #ifdef G_OS_WIN32
@@ -82,7 +174,7 @@ struct _GtkGhosttyPty
   guint read_source;
   guint write_source;
   guint child_source;
-  GByteArray *pending;     /* input the program has not taken yet */
+  InputQueue input;
 #endif
 };
 
@@ -108,6 +200,13 @@ maybe_emit_exited (GtkGhosttyPty *self)
   g_signal_emit (self, signals[SIGNAL_EXITED], 0, self->status);
 }
 
+static void
+emit_writable (GtkGhosttyPty *self)
+{
+  self->input_lost = FALSE;
+  g_signal_emit (self, signals[SIGNAL_WRITABLE], 0);
+}
+
 /* ================================================================ POSIX */
 #ifndef G_OS_WIN32
 
@@ -121,6 +220,7 @@ posix_close_master (GtkGhosttyPty *self)
       close (self->master);
       self->master = -1;
     }
+  input_queue_clear (&self->input);
 }
 
 /* Read what is there; FALSE once the output has ended. */
@@ -161,6 +261,7 @@ on_master_readable (int fd, GIOCondition condition, gpointer data)
 }
 
 static void posix_flush (GtkGhosttyPty *self);
+static void emit_writable (GtkGhosttyPty *self);
 
 static gboolean
 on_master_writable (int fd, GIOCondition condition, gpointer data)
@@ -168,29 +269,34 @@ on_master_writable (int fd, GIOCondition condition, gpointer data)
   GtkGhosttyPty *self = data;
   self->write_source = 0;
   posix_flush (self);
+  if (input_queue_has_room_again (&self->input))
+    emit_writable (self);  /* last: a handler may drop the pty */
   return G_SOURCE_REMOVE;
 }
 
 static void
 posix_flush (GtkGhosttyPty *self)
 {
-  while (self->master >= 0 && self->pending->len > 0)
+  const guint8 *data;
+  gsize length, written = 0;
+  while (self->master >= 0 && (data = input_queue_peek (&self->input, &length)) != NULL)
     {
-      ssize_t n = write (self->master, self->pending->data, self->pending->len);
+      ssize_t n = written < FLUSH_MAX ? write (self->master, data, length) : -1;
       if (n > 0)
         {
-          g_byte_array_remove_range (self->pending, 0, (guint) n);
+          input_queue_consume (&self->input, (gsize) n);
+          written += (gsize) n;
           continue;
         }
-      if (n < 0 && errno == EINTR)
+      if (written < FLUSH_MAX && n < 0 && errno == EINTR)
         continue;
-      if (n < 0 && errno == EAGAIN)
+      if (written >= FLUSH_MAX || (n < 0 && errno == EAGAIN))
         {
           if (self->write_source == 0)
             self->write_source = g_unix_fd_add (self->master, G_IO_OUT, on_master_writable, self);
           return;
         }
-      g_byte_array_set_size (self->pending, 0);  /* the program is gone */
+      input_queue_clear (&self->input);  /* the program is gone */
       return;
     }
 }
@@ -248,6 +354,7 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
   pid_t pid;
   char **child_argv, **child_envp;
   int ready[2];
+  sigset_t no_signals;
 
   master = posix_openpt (O_RDWR | O_NOCTTY);
   if (master < 0 || grantpt (master) != 0 || unlockpt (master) != 0)
@@ -361,7 +468,6 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
   self->read_source = g_unix_fd_add (master, G_IO_IN | G_IO_HUP | G_IO_ERR, on_master_readable, self);
   self->child_source = g_child_watch_add ((GPid) pid, on_child_exited, self);
   return TRUE;
-  sigset_t no_signals;
 }
 
 /* A pseudo terminal for a program someone else starts: the caller gets the
@@ -435,17 +541,21 @@ typedef struct
 struct _Io
 {
   gatomicrefcount ref;
-  GMutex lock;             /* console and process handles */
-  GMutex write_lock;       /* the input pipe, whose writes can block */
+  GMutex lock;             /* console and process handles, console_closed */
+  GCond closed_cond;       /* console_closed was set */
+  GMutex input_lock;       /* input, input_closed */
+  GCond input_cond;        /* there is input, or input_closed was set */
+  InputQueue input;
+  gboolean input_closed;   /* nothing more can be written */
   GMainContext *context;
   GWeakRef object;
   ConPtyApi api;
   GhosttyHPCON hpc;
-  HANDLE input_write, output_read, process;
-  gint64 last_output;      /* g_get_monotonic_time (), atomically */
-  GThread *close_thread;
-  gboolean eof;
-  int status;
+  HANDLE input_write;      /* the writer thread's, once that runs */
+  HANDLE output_read, process;
+  volatile LONG64 last_output;  /* g_get_monotonic_time (); Interlocked access only */
+  gboolean closing;        /* the thread that closes the console was started */
+  gboolean console_closed; /* ClosePseudoConsole returned */
 };
 
 static gboolean
@@ -565,15 +675,16 @@ io_unref (Io *io)
 {
   if (!g_atomic_ref_count_dec (&io->ref))
     return;
-  if (io->close_thread != NULL)
-    g_thread_unref (io->close_thread);
   io_close_handle (&io->input_write);
   io_close_handle (&io->output_read);
   io_close_handle (&io->process);
   g_weak_ref_clear (&io->object);
   g_main_context_unref (io->context);
+  input_queue_clear (&io->input);
   g_mutex_clear (&io->lock);
-  g_mutex_clear (&io->write_lock);
+  g_cond_clear (&io->closed_cond);
+  g_mutex_clear (&io->input_lock);
+  g_cond_clear (&io->input_cond);
   g_free (io);
 }
 
@@ -589,9 +700,9 @@ make_coord (guint columns, guint rows)
 typedef struct
 {
   Io *io;
-  GBytes *bytes;     /* output; NULL for "end of output" / "exited" */
-  gboolean exited;
-  int status;
+  enum { EVENT_OUTPUT, EVENT_EOF, EVENT_EXITED, EVENT_WRITABLE } type;
+  GBytes *bytes;     /* output */
+  int status;        /* exited */
 } Event;
 
 static void
@@ -610,27 +721,34 @@ dispatch_event (gpointer data)
   GtkGhosttyPty *self = g_weak_ref_get (&event->io->object);
   if (self == NULL)
     return G_SOURCE_REMOVE;
-  if (event->bytes != NULL)
-    g_signal_emit (self, signals[SIGNAL_OUTPUT], 0, event->bytes);
-  else if (event->exited)
+  switch (event->type)
     {
+    case EVENT_OUTPUT:
+      g_signal_emit (self, signals[SIGNAL_OUTPUT], 0, event->bytes);
+      break;
+    case EVENT_EOF:
+      self->eof = TRUE;
+      break;
+    case EVENT_EXITED:
       self->status = event->status;
       self->exit_seen = TRUE;
+      break;
+    case EVENT_WRITABLE:
+      emit_writable (self);
+      break;
     }
-  else
-    self->eof = TRUE;
   maybe_emit_exited (self);
   g_object_unref (self);
   return G_SOURCE_REMOVE;
 }
 
 static void
-post (Io *io, GBytes *bytes, gboolean exited, int status)
+post (Io *io, int type, GBytes *bytes, int status)
 {
   Event *event = g_new0 (Event, 1);
   event->io = io_ref (io);
+  event->type = type;
   event->bytes = bytes;
-  event->exited = exited;
   event->status = status;
   g_main_context_invoke_full (io->context, G_PRIORITY_DEFAULT, dispatch_event, event, event_free);
 }
@@ -645,11 +763,48 @@ reader_thread (gpointer data)
       DWORD count = 0;
       if (!ReadFile (io->output_read, buf, READ_SIZE, &count, NULL) || count == 0)
         break;
-      io->last_output = g_get_monotonic_time ();  /* read by the exit watcher: a hint, races are harmless */
-      post (io, g_bytes_new (buf, count), FALSE, 0);
+      InterlockedExchange64 (&io->last_output, g_get_monotonic_time ());
+      post (io, EVENT_OUTPUT, g_bytes_new (buf, count), 0);
     }
   g_free (buf);
-  post (io, NULL, FALSE, 0);  /* end of output */
+  post (io, EVENT_EOF, NULL, 0);
+  io_unref (io);
+  return NULL;
+}
+
+/* Writes the queued input: WriteFile blocks while the console does not read,
+ * which must not be the caller's problem. The only user of input_write. */
+static gpointer
+writer_thread (gpointer data)
+{
+  Io *io = data;
+  g_mutex_lock (&io->input_lock);
+  while (!io->input_closed)
+    {
+      gsize length = 0;
+      const guint8 *bytes = input_queue_peek (&io->input, &length);
+      DWORD written = 0;
+      gboolean ok, room;
+      if (bytes == NULL)
+        {
+          g_cond_wait (&io->input_cond, &io->input_lock);
+          continue;
+        }
+      /* Only this thread takes from the queue, so the bytes stay put. */
+      g_mutex_unlock (&io->input_lock);
+      ok = WriteFile (io->input_write, bytes, (DWORD) length, &written, NULL);
+      g_mutex_lock (&io->input_lock);
+      if (!ok)
+        break;  /* the console is gone */
+      input_queue_consume (&io->input, written);
+      room = input_queue_has_room_again (&io->input);
+      if (room && !io->input_closed)
+        post (io, EVENT_WRITABLE, NULL, 0);
+    }
+  io->input_closed = TRUE;
+  input_queue_clear (&io->input);
+  io_close_handle (&io->input_write);
+  g_mutex_unlock (&io->input_lock);
   io_unref (io);
   return NULL;
 }
@@ -659,46 +814,40 @@ close_console_thread (gpointer data)
 {
   Io *io = data;
   GhosttyHPCON hpc;
+  /* Cleared before the call, so that nothing resizes a closing console. */
   g_mutex_lock (&io->lock);
   hpc = io->hpc;
   io->hpc = NULL;
   g_mutex_unlock (&io->lock);
   if (hpc != NULL)
     io->api.close (hpc);
+  g_mutex_lock (&io->lock);
+  io->console_closed = TRUE;
+  g_cond_broadcast (&io->closed_cond);
+  g_mutex_unlock (&io->lock);
   io_unref (io);
   return NULL;
 }
 
 /* Starts ClosePseudoConsole on its own thread (once) and waits up to
- * timeout_ms for it; TRUE when the console is closed. */
+ * timeout_ms for it to return; TRUE when the console is closed. */
 static gboolean
 close_console (Io *io, guint timeout_ms)
 {
-  GThread *thread;
   gint64 deadline = g_get_monotonic_time () + (gint64) timeout_ms * 1000;
+  gboolean closed;
   g_mutex_lock (&io->lock);
-  if (io->close_thread == NULL)
-    io->close_thread = g_thread_new ("gtkghostty-conpty-close", close_console_thread, io_ref (io));
-  thread = io->close_thread;
-  g_mutex_unlock (&io->lock);
-  /* GThread has no timed join: poll the console handle the thread clears. */
-  for (;;)
+  if (!io->closing)
     {
-      gboolean closed;
-      g_mutex_lock (&io->lock);
-      closed = io->hpc == NULL;
-      g_mutex_unlock (&io->lock);
-      if (closed)
-        {
-          /* hpc is cleared before the call; give the call itself the rest of the time. */
-          break;
-        }
-      if (g_get_monotonic_time () >= deadline)
-        return FALSE;
-      g_usleep (10 * 1000);
+      io->closing = TRUE;
+      g_thread_unref (g_thread_new ("gtkghostty-conpty-close", close_console_thread, io_ref (io)));
     }
-  (void) thread;
-  return TRUE;
+  while (!io->console_closed)
+    if (!g_cond_wait_until (&io->closed_cond, &io->lock, deadline))
+      break;
+  closed = io->console_closed;
+  g_mutex_unlock (&io->lock);
+  return closed;
 }
 
 static void
@@ -723,20 +872,20 @@ exit_thread (gpointer data)
   /* The client is gone; conhost may still be rendering its last frame. */
   deadline = g_get_monotonic_time () + EXIT_QUIET_CAP_US;
   while (g_get_monotonic_time () < deadline
-         && g_get_monotonic_time () - io->last_output < EXIT_QUIET_US)
+         && g_get_monotonic_time () - InterlockedCompareExchange64 (&io->last_output, 0, 0) < EXIT_QUIET_US)
     g_usleep (20 * 1000);
-  if (close_console (io, CLOSE_TIMEOUT_MS))
-    {
-      g_mutex_lock (&io->write_lock);
-      io_close_handle (&io->input_write);
-      g_mutex_unlock (&io->write_lock);
-    }
-  else
+  if (!close_console (io, CLOSE_TIMEOUT_MS))
     g_warning ("ClosePseudoConsole did not return within %d ms", CLOSE_TIMEOUT_MS);
+  /* No more input. A write the writer is blocked in failed when the console
+   * closed its end of the pipe. */
+  g_mutex_lock (&io->input_lock);
+  io->input_closed = TRUE;
+  g_cond_signal (&io->input_cond);
+  g_mutex_unlock (&io->input_lock);
   g_mutex_lock (&io->lock);
   GetExitCodeProcess (io->process, &code);
   g_mutex_unlock (&io->lock);
-  post (io, NULL, TRUE, (int) code);
+  post (io, EVENT_EXITED, NULL, (int) code);
   io_unref (io);
   return NULL;
 }
@@ -825,7 +974,9 @@ win_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * const
   io = g_new0 (Io, 1);
   g_atomic_ref_count_init (&io->ref);
   g_mutex_init (&io->lock);
-  g_mutex_init (&io->write_lock);
+  g_cond_init (&io->closed_cond);
+  g_mutex_init (&io->input_lock);
+  g_cond_init (&io->input_cond);
   io->context = g_main_context_ref_thread_default ();
   g_weak_ref_init (&io->object, self);
   io->last_output = g_get_monotonic_time ();
@@ -904,6 +1055,7 @@ win_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * const
   self->pid = (int) process.dwProcessId;
   self->io = io;
   g_thread_unref (g_thread_new ("gtkghostty-conpty-read", reader_thread, io_ref (io)));
+  g_thread_unref (g_thread_new ("gtkghostty-conpty-write", writer_thread, io_ref (io)));
   g_thread_unref (g_thread_new ("gtkghostty-conpty-exit", exit_thread, io_ref (io)));
   return TRUE;
 }
@@ -1049,48 +1201,60 @@ gtk_ghostty_pty_child_exited (GtkGhosttyPty *self, int status)
  * @self: the pty
  * @data: (array length=length): bytes for the program
  * @length: number of bytes
+ *
+ * Never blocks: what the program does not take yet is queued, in order.
+ * While 16 MiB or more is waiting nothing is added: the write is refused as
+ * a whole, and #GtkGhosttyPty::writable says when to try again. A write that
+ * starts below that is taken whole, whatever its size.
+ *
+ * Returns: %FALSE when nothing was taken: too much input is waiting, or the
+ *   program is gone
  */
-void
+gboolean
 gtk_ghostty_pty_write_data (GtkGhosttyPty *self, const guint8 *data, gsize length)
 {
-  g_return_if_fail (GTK_GHOSTTY_IS_PTY (self));
-  if (length == 0 || self->exited_emitted)
-    return;
+  gboolean taken = FALSE;
+  g_return_val_if_fail (GTK_GHOSTTY_IS_PTY (self), FALSE);
+  if (self->exited_emitted)
+    return FALSE;
+  if (length == 0)
+    return TRUE;
 #ifdef G_OS_WIN32
   if (self->io != NULL)
   {
     Io *io = self->io;
-    g_mutex_lock (&io->write_lock);
-    while (io->input_write != NULL && length > 0)
-      {
-        DWORD written = 0;
-        if (!WriteFile (io->input_write, data, (DWORD) MIN (length, G_MAXINT32), &written, NULL))
-          break;
-        data += written;
-        length -= written;
-      }
-    g_mutex_unlock (&io->write_lock);
+    g_mutex_lock (&io->input_lock);
+    taken = !io->input_closed && input_queue_push (&io->input, data, length);
+    if (taken)
+      g_cond_signal (&io->input_cond);
+    g_mutex_unlock (&io->input_lock);
   }
 #else
-  g_byte_array_append (self->pending, data, (guint) length);
-  if (self->write_source == 0)
+  taken = self->master >= 0 && input_queue_push (&self->input, data, length);
+  if (taken && self->write_source == 0)
     posix_flush (self);
 #endif
+  return taken;
 }
 
 /**
  * gtk_ghostty_pty_write:
  * @self: the pty
  * @data: bytes for the program
+ *
+ * As gtk_ghostty_pty_write_data().
+ *
+ * Returns: %FALSE when nothing was taken: too much input is waiting, or the
+ *   program is gone
  */
-void
+gboolean
 gtk_ghostty_pty_write (GtkGhosttyPty *self, GBytes *data)
 {
   gsize length = 0;
   const guint8 *bytes;
-  g_return_if_fail (data != NULL);
+  g_return_val_if_fail (data != NULL, FALSE);
   bytes = g_bytes_get_data (data, &length);
-  gtk_ghostty_pty_write_data (self, bytes, length);
+  return gtk_ghostty_pty_write_data (self, bytes, length);
 }
 
 /**
@@ -1199,7 +1363,10 @@ gtk_ghostty_pty_is_running (GtkGhosttyPty *self)
 static void
 on_terminal_bytes (GtkGhosttyTerminal *terminal, GBytes *data, GtkGhosttyPty *self)
 {
-  gtk_ghostty_pty_write (self, data);
+  if (gtk_ghostty_pty_write (self, data) || self->exit_seen || self->input_lost)
+    return;
+  self->input_lost = TRUE;  /* once, until there is room again */
+  g_warning ("The program does not read its input; more input from its terminal is ignored");
 }
 
 static void
@@ -1223,7 +1390,9 @@ on_pty_output (GtkGhosttyPty *self, GBytes *data, GtkGhosttyTerminal *terminal)
  * @terminal: the terminal to show it in
  *
  * Feeds the program's output to @terminal and writes the terminal's input
- * and replies back; resizes follow the terminal. On Windows the terminal is
+ * and replies back; resizes follow the terminal. Input typed or pasted while
+ * the program leaves 16 MiB unread is ignored (see
+ * gtk_ghostty_pty_write_data()). On Windows the terminal is
  * also set to the legacy keyboard and to keep its history on resize, as
  * ConPTY needs.
  *
@@ -1312,7 +1481,7 @@ gtk_ghostty_pty_finalize (GObject *object)
 {
 #ifndef G_OS_WIN32
   GtkGhosttyPty *self = GTK_GHOSTTY_PTY (object);
-  g_byte_array_unref (self->pending);
+  input_queue_clear (&self->input);
 #endif
   G_OBJECT_CLASS (gtk_ghostty_pty_parent_class)->finalize (object);
 }
@@ -1343,6 +1512,15 @@ gtk_ghostty_pty_class_init (GtkGhosttyPtyClass *klass)
    */
   signals[SIGNAL_EXITED] = g_signal_new ("exited", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
                                          0, NULL, NULL, NULL, G_TYPE_NONE, 1, G_TYPE_INT);
+  /**
+   * GtkGhosttyPty::writable:
+   * @self: the pty
+   *
+   * After gtk_ghostty_pty_write_data() refused a write because too much
+   * input was waiting: the program has read enough of it to take more.
+   */
+  signals[SIGNAL_WRITABLE] = g_signal_new ("writable", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
+                                           0, NULL, NULL, NULL, G_TYPE_NONE, 0);
 }
 
 static void
@@ -1350,6 +1528,5 @@ gtk_ghostty_pty_init (GtkGhosttyPty *self)
 {
 #ifndef G_OS_WIN32
   self->master = -1;
-  self->pending = g_byte_array_new ();
 #endif
 }

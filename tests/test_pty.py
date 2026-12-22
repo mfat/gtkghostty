@@ -5,7 +5,11 @@
 from __future__ import annotations
 
 import os
+import shutil
+import signal
+import subprocess
 import sys
+from pathlib import Path
 
 import gi
 import pytest
@@ -153,7 +157,6 @@ def test_foreground_is_unknown_on_windows():
 
 @pytest.mark.skipif(WINDOWS, reason="POSIX pseudo terminals")
 def test_open_for_a_program_started_elsewhere():
-    import subprocess
     term = GtkGhostty.Terminal()
     term.set_grid_size(60, 10)
     pty, peer = GtkGhostty.Pty.open(60, 10)
@@ -250,6 +253,138 @@ def test_the_program_outlives_its_terminal():
     pty.attach(second)
     typed(second, "Z")
     assert second.get_text().count("Z") == 1
+
+
+@pytest.mark.skipif(WINDOWS, reason="POSIX signals")
+def test_programs_do_not_inherit_ignored_signals():
+    # As when the application is a script's background job.
+    before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        term, pty, exits = attached(["/bin/sh", "-c", "kill -INT $$; echo survived"])
+    finally:
+        signal.signal(signal.SIGINT, before)
+    assert pump_until(lambda: exits)
+    assert exits == [128 + signal.SIGINT] and "survived" not in term.get_text()
+
+
+def cksum(data):
+    return subprocess.run(["cksum"], input=data, capture_output=True, check=True).stdout.decode().split()[0]
+
+
+@pytest.mark.skipif(WINDOWS, reason="stty and cksum are POSIX")
+def test_a_large_paste_arrives_complete_and_in_order():
+    data = os.urandom(8 << 20)
+    term, pty, exits = attached(["/bin/sh", "-c", f"stty raw -echo; echo ready; head -c {len(data)} | cksum"])
+    assert pump_until(lambda: "ready" in term.get_text())
+    assert pty.write_data(data)
+    assert pump_until(lambda: exits, 60)
+    assert cksum(data) in term.get_text()
+
+
+@pytest.mark.skipif(WINDOWS, reason="stty and cksum are POSIX")
+def test_input_is_refused_not_dropped_when_too_much_waits(tmp_path):
+    chunks = [os.urandom(1 << 20) for _ in range(24)]
+    go = tmp_path / "go"
+    term, pty, exits = attached(["/bin/sh", "-c", f"stty raw -echo; echo ready; "
+                                 f"until [ -e '{go}' ]; do sleep 0.1; done; head -c {24 << 20} | cksum"])
+    assert pump_until(lambda: "ready" in term.get_text())
+    waiting = list(chunks)
+    writable = []
+
+    def write():
+        while waiting and pty.write_data(waiting[0]):
+            waiting.pop(0)
+
+    def on_writable(_pty):
+        writable.append(len(waiting))
+        write()
+
+    pty.connect("writable", on_writable)
+    write()
+    assert 7 <= len(waiting) <= 8     # 16 MiB waits, and a little is in the terminal
+    assert not pty.write_data(b"x")   # not even one byte more
+    assert not pump_until(lambda: writable, 0.3)
+    go.touch()
+    assert pump_until(lambda: exits, 60)
+    assert writable and not waiting
+    assert cksum(b"".join(chunks)) in term.get_text()
+    assert not pty.write_data(b"x")   # the program is gone
+
+
+# Counts what arrives up to a "Z", from the console in raw mode.
+WINDOWS_READER = """
+import ctypes, msvcrt, sys
+k = ctypes.windll.kernel32
+k.ReadConsoleW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p]
+k.SetConsoleMode.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+console = open("CONIN$", "r+b", buffering=0)
+handle = msvcrt.get_osfhandle(console.fileno())
+assert k.SetConsoleMode(handle, 0x200)
+print("ready", flush=True)
+buf, n, total = ctypes.create_unicode_buffer(8192), ctypes.c_uint32(), 0
+while True:
+    assert k.ReadConsoleW(handle, buf, 8192, ctypes.byref(n), None)
+    text = buf[:n.value]
+    total += text.count("x")
+    if "Z" in text:
+        break
+print("got", total, flush=True)
+"""
+
+
+@pytest.mark.skipif(not WINDOWS, reason="ConPTY")
+def test_a_large_paste_arrives_complete_on_windows(tmp_path):
+    script = tmp_path / "reader.py"
+    script.write_text(WINDOWS_READER)
+    term, pty, exits = attached([sys.executable, str(script)])
+    assert pump_until(lambda: "ready" in term.get_text(), 20), term.get_text()
+    start = GLib.get_monotonic_time()
+    assert pty.write_data(b"x" * (2 << 20) + b"Z")
+    assert GLib.get_monotonic_time() - start < 500_000
+    assert pump_until(lambda: exits, 90), term.get_text()
+    assert f"got {2 << 20}" in term.get_text()
+
+
+@pytest.mark.skipif(not WINDOWS, reason="ConPTY")
+def test_a_program_that_does_not_read_cannot_block_input_on_windows():
+    # It also ends with input still waiting: "exited" must come all the same.
+    term, pty, exits = attached(["cmd.exe", "/d", "/q", "/c", "echo ready& ping -n 4 127.0.0.1 >NUL"])
+    assert pump_until(lambda: "ready" in term.get_text(), 20)
+    ticks = []
+    GLib.timeout_add(20, lambda: ticks.append(GLib.get_monotonic_time()) or not exits)
+    start = GLib.get_monotonic_time()
+    for _ in range(8):
+        assert pty.write_data(b"x" * (1 << 20))
+    assert GLib.get_monotonic_time() - start < 500_000
+    assert pump_until(lambda: exits, 30)
+    assert max(b - a for a, b in zip(ticks, ticks[1:])) < 500_000  # the main loop kept running
+    assert not pty.write_data(b"x")
+
+
+# A program that exits at once, through a conpty.dll whose close is slow.
+WINDOWS_SLOW_CLOSE = """
+import gi
+gi.require_version("GtkGhostty", "1")
+from gi.repository import GLib, GtkGhostty
+pty = GtkGhostty.Pty.spawn(["cmd.exe", "/d", "/c", "exit 5"], None, None, 60, 10)
+loop = GLib.MainLoop()
+pty.connect("exited", lambda _p, status: (print("exited", status, flush=True), loop.quit()))
+GLib.timeout_add_seconds(30, loop.quit)
+loop.run()
+"""
+
+
+@pytest.mark.skipif(not WINDOWS or shutil.which("cl") is None, reason="needs Windows and Visual Studio")
+@pytest.mark.parametrize("delay, warns", [(500, False), (4000, True)])
+def test_a_slow_console_close_is_waited_for_and_reported(tmp_path, delay, warns):
+    source = Path(__file__).parent / "fixtures" / "slow_conpty.c"
+    subprocess.run(["cl", "/nologo", "/LD", f"/DDELAY_MS={delay}", str(source), "/Fe:conpty.dll"],
+                   cwd=tmp_path, check=True)
+    env = dict(os.environ, GTK_GHOSTTY_CONPTY_DLL=str(tmp_path / "conpty.dll"))
+    done = subprocess.run([sys.executable, "-c", WINDOWS_SLOW_CLOSE], env=env, capture_output=True,
+                          text=True, timeout=60)
+    assert "exited 5" in done.stdout, done.stderr
+    assert ("ClosePseudoConsole did not return" in done.stderr) == warns, done.stderr
 
 
 def test_missing_program_is_reported():
