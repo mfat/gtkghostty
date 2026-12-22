@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Copyright 2026 mFat <newmfat@gmail.com> and the gtkghostty contributors
 # meson test -C _build; without a desktop: xvfb-run -a meson test -C _build
+test('accessible',
+  executable('test-accessible', 'test_accessible.c', dependencies: [gtk, libghostty_vt]),
+)
+
 python = import('python').find_installation('python3', modules: ['gi', 'pytest'], required: false)
 
 if python.found()
@@ -10,7 +14,7 @@ if python.found()
   env.prepend(host_machine.system() == 'darwin' ? 'DYLD_LIBRARY_PATH' : 'LD_LIBRARY_PATH', libdirs)
   env.set('PYTHONDONTWRITEBYTECODE', '1')
 
-  names = ['check_api', 'exports', 'pty', 'stubs', 'terminal', 'keyboard']
+  names = ['accessible_widget', 'check_api', 'exports', 'pty', 'stubs', 'terminal', 'keyboard']
   if host_machine.system() == 'darwin'
     names += 'macos_keyboard'
   endif

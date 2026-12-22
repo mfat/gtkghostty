@@ -6,6 +6,7 @@ The names below are those of the C API; other languages use their own spelling.
 
 ### New
 
+- **Screen readers:** the text, the cursor and the selection are available to assistive technologies, and new output is announced.
 - **Images:** programs can show pictures (the Kitty graphics protocol).
 - **`unsafe-paste` signal:** a host can ask before a paste that could run commands by itself.
 - **Mouse and scrolling:** `copy-on-select`, `right-click-paste`, `scroll-on-keystroke` and `scroll-on-output`.
@@ -13,6 +14,7 @@ The names below are those of the C API; other languages use their own spelling.
 - **`gtk_ghostty_terminal_set_padding()`** and **`gtk_ghostty_terminal_get_cell_size()`**.
 - **`gtk_ghostty_pty_detach()`:** takes a program off its terminal without ending it.
 - **`writable` signal** and results for `gtk_ghostty_pty_write()` and `gtk_ghostty_pty_write_data()`: with 16 MiB of input unread, more is refused, and the signal says when to try again.
+- **Vala bindings** (`-Dvapi=true`), and an example in C.
 - **Version macros and functions**, a [compatibility policy](docs/API_STABILITY.md) checked by CI, and an API reference.
 
 ### Changed

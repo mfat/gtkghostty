@@ -40,7 +40,7 @@ ninja -C _build
 
 Install it with `meson setup _build --prefix=/usr/local` and `meson install -C _build`. Run the
 tests with `xvfb-run -a meson test -C _build`. `-Ddocumentation=true` also builds the API
-reference, with gi-docgen. An application that ships its own copy adds `-Dprivate_libdir=myapp`: only the library and typelib
+reference, with gi-docgen, `-Dvapi=true` the Vala bindings, with vapigen. An application that ships its own copy adds `-Dprivate_libdir=myapp`: only the library and typelib
 are installed, into `<libdir>/myapp`. Or run it from the build tree:
 
 ```sh

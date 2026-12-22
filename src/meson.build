@@ -20,6 +20,7 @@ public_headers = files('gtkghostty.h', 'gtk-ghostty-terminal.h', 'gtk-ghostty-pt
 
 sources = files(
   'gtk-ghostty-terminal.c',
+  'gtk-ghostty-accessible.c',
   'gtk-ghostty-pty.c',
   'gtk-ghostty-tables.c',
   'gtk-ghostty-version.c',
@@ -62,6 +63,14 @@ if get_option('introspection')
     install: true,
     install_dir_gir: private_install ? false : get_option('datadir') / 'gir-1.0',
     install_dir_typelib: typelib_install_dir,
+  )
+endif
+
+if get_option('vapi')
+  vapi = gnome.generate_vapi('gtkghostty',
+    sources: gir[0],
+    packages: ['gtk4'],
+    install: not private_install,
   )
 endif
 

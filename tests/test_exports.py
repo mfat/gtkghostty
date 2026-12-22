@@ -31,7 +31,7 @@ def library():
 def declared():
     names = set()
     for header in [*SOURCE.glob("*.h"), *SOURCE.glob("*.h.in")]:
-        if header.name == "gtk-ghostty-tables.h":  # not installed
+        if header.name in ("gtk-ghostty-accessible.h", "gtk-ghostty-tables.h"):  # not installed
             continue
         text = re.sub(r"/\*.*?\*/", "", header.read_text(encoding="utf-8"), flags=re.S)
         text = re.sub(r"^#.*(\\\n.*)*", "", text, flags=re.M)

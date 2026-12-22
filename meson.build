@@ -28,3 +28,7 @@ endif
 if get_option('documentation')
   subdir('docs/reference')
 endif
+
+if get_option('examples')
+  subdir('examples')
+endif

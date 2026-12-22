@@ -12,6 +12,7 @@
  */
 
 #include "gtk-ghostty-terminal.h"
+#include "gtk-ghostty-accessible.h"
 #include "gtk-ghostty-tables.h"
 
 #include <ghostty/vt.h>
@@ -34,6 +35,7 @@
 #endif
 #define DEFAULT_COLUMNS 80
 #define DEFAULT_ROWS 24
+#define ACCESSIBLE_DELAY_MS 30
 #define DEFAULT_SCROLLBACK_LINES 10000
 
 typedef struct
@@ -138,6 +140,9 @@ struct _GtkGhosttyTerminal
   GString *key_commit;          /* IM text committed while filtering a key */
   GArray *held_keys;            /* keycodes pressed and not yet released */
   GhosttySearch plain_search;   /* libghostty search for plain, caseless text */
+  GtkGhosttyAccessible *accessible;   /* the text screen readers get */
+  guint accessible_id;
+  gboolean accessible_filled;
   GRegex *search;               /* regex or case-sensitive search, if any */
   int search_row, search_column;  /* last hit (screen row), or -1 */
   /* The link under the pointer, underlined: a screen row, so it stays with
@@ -237,6 +242,8 @@ G_DEFINE_ENUM_TYPE (GtkGhosttyCursorShape, gtk_ghostty_cursor_shape,
   G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_CURSOR_SHAPE_IBEAM, "ibeam"),
   G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_CURSOR_SHAPE_UNDERLINE, "underline"))
 
+static void accessible_text_init (GtkAccessibleTextInterface *iface);
+
 /**
  * GtkGhosttyTerminal:
  *
@@ -252,9 +259,14 @@ G_DEFINE_ENUM_TYPE (GtkGhosttyCursorShape, gtk_ghostty_cursor_shape,
  * scroll bar.
  */
 G_DEFINE_FINAL_TYPE_WITH_CODE (GtkGhosttyTerminal, gtk_ghostty_terminal, GTK_TYPE_WIDGET,
-                               G_IMPLEMENT_INTERFACE (GTK_TYPE_SCROLLABLE, NULL))
+                               G_IMPLEMENT_INTERFACE (GTK_TYPE_SCROLLABLE, NULL)
+                               G_IMPLEMENT_INTERFACE (GTK_TYPE_ACCESSIBLE_TEXT, accessible_text_init))
 
 static void update_adjustment (GtkGhosttyTerminal *self);
+static void to_grid (GtkGhosttyTerminal *self, double *x, double *y);
+static void viewport_cell (GtkGhosttyTerminal *self, double x, double y, guint *column, guint *row);
+static char *format_range (GtkGhosttyTerminal *self, const GhosttySelection *selection,
+                           GhosttyFormatterFormat emit, bool unwrap);
 static void scroll_to_bottom (GtkGhosttyTerminal *self);
 static gboolean is_grid_symbol (gunichar c);
 static void apply_pending_cursor_reset (GtkGhosttyTerminal *self);
@@ -2226,10 +2238,205 @@ on_focus_leave (GtkEventControllerFocus *controller, GtkGhosttyTerminal *self)
 
 /* -------------------------------------------------------------- scrolling */
 
+/* ------------------------------------------------------- accessibility */
+
+/* Tells assistive technologies what is on screen now; see
+ * gtk-ghostty-accessible.c. */
+static void
+update_accessible (GtkGhosttyTerminal *self)
+{
+  GtkGhosttyAccessibleRow *rows = g_new0 (GtkGhosttyAccessibleRow, self->n_rows);
+  GhosttyTerminalScrollbar bar = { 0 };
+  uint16_t cursor_x = 0, cursor_y = 0;
+  bool pending_wrap = false;
+  gint64 caret_row;
+
+  for (guint i = 0; i < self->n_rows; i++)
+    {
+      GhosttyPoint start = { GHOSTTY_POINT_TAG_VIEWPORT }, end = { GHOSTTY_POINT_TAG_VIEWPORT };
+      GhosttySelection range = { 0 };
+      GhosttyRow row;
+      bool wrapped = false;
+      start.value.coordinate.y = end.value.coordinate.y = i;
+      end.value.coordinate.x = (uint16_t) (self->columns - 1);
+      if (ghostty_terminal_grid_ref (self->terminal, start, &range.start) == GHOSTTY_SUCCESS
+          && ghostty_terminal_grid_ref (self->terminal, end, &range.end) == GHOSTTY_SUCCESS)
+        {
+          rows[i].text = format_range (self, &range, GHOSTTY_FORMATTER_FORMAT_PLAIN, false);
+          if (ghostty_grid_ref_row (&range.start, &row) == GHOSTTY_SUCCESS)
+            ghostty_row_get (row, GHOSTTY_ROW_DATA_WRAP, &wrapped);
+        }
+      if (rows[i].text == NULL)
+        rows[i].text = g_strdup ("");
+      rows[i].wrapped = wrapped;
+    }
+  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar);
+  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_CURSOR_X, &cursor_x);
+  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &cursor_y);
+  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_CURSOR_PENDING_WRAP, &pending_wrap);
+  /* The cursor is in the last rows; the view may be further up. */
+  caret_row = (gint64) bar.total - self->n_rows + cursor_y - (gint64) bar.offset;
+  if (caret_row < 0 || caret_row >= self->n_rows)
+    caret_row = -1;
+  gtk_ghostty_accessible_update (self->accessible, GTK_ACCESSIBLE_TEXT (self), rows, self->n_rows,
+                                 self->columns, (int) caret_row, (guint) cursor_x + (pending_wrap ? 1 : 0));
+  for (guint i = 0; i < self->n_rows; i++)
+    g_free (rows[i].text);
+  g_free (rows);
+  self->accessible_filled = TRUE;
+}
+
+static gboolean
+on_accessible_update (gpointer data)
+{
+  GtkGhosttyTerminal *self = data;
+  self->accessible_id = 0;
+  update_accessible (self);
+  return G_SOURCE_REMOVE;
+}
+
+/* After output, scrolling or a resize. Not at once: output comes in many
+ * small pieces, and each costs a look at every row. */
+static void
+queue_accessible_update (GtkGhosttyTerminal *self)
+{
+  if (self->accessible_id == 0 && gtk_widget_get_mapped (GTK_WIDGET (self)))
+    self->accessible_id = g_timeout_add (ACCESSIBLE_DELAY_MS, on_accessible_update, self);
+}
+
+static GtkGhosttyAccessible *
+accessible_text (GtkAccessibleText *widget)
+{
+  GtkGhosttyTerminal *self = GTK_GHOSTTY_TERMINAL (widget);
+  if (!self->accessible_filled)
+    update_accessible (self);
+  return self->accessible;
+}
+
+static GBytes *
+accessible_get_contents (GtkAccessibleText *widget, unsigned int start, unsigned int end)
+{
+  return gtk_ghostty_accessible_get_contents (accessible_text (widget), start, end);
+}
+
+static GBytes *
+accessible_get_contents_at (GtkAccessibleText *widget, unsigned int offset, GtkAccessibleTextGranularity granularity,
+                            unsigned int *start, unsigned int *end)
+{
+  return gtk_ghostty_accessible_get_contents_at (accessible_text (widget), offset, granularity, start, end);
+}
+
+static unsigned int
+accessible_get_caret_position (GtkAccessibleText *widget)
+{
+  return gtk_ghostty_accessible_get_caret (accessible_text (widget));
+}
+
+static gboolean
+accessible_get_selection (GtkAccessibleText *widget, gsize *n_ranges, GtkAccessibleTextRange **ranges)
+{
+  GtkGhosttyTerminal *self = GTK_GHOSTTY_TERMINAL (widget);
+  GtkGhosttyAccessible *text = accessible_text (widget);
+  GhosttySelection selection = { 0 };
+  GhosttyTerminalScrollbar bar = { 0 };
+  GhosttyPointCoordinate a, b;
+  gint64 first, last;
+  guint start, end;
+
+  if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SELECTION, &selection) != GHOSTTY_SUCCESS
+      || ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar) != GHOSTTY_SUCCESS
+      || ghostty_terminal_point_from_grid_ref (self->terminal, &selection.start, GHOSTTY_POINT_TAG_SCREEN, &a)
+         != GHOSTTY_SUCCESS
+      || ghostty_terminal_point_from_grid_ref (self->terminal, &selection.end, GHOSTTY_POINT_TAG_SCREEN, &b)
+         != GHOSTTY_SUCCESS)
+    return FALSE;
+  if (a.y > b.y || (a.y == b.y && a.x > b.x))
+    {
+      GhosttyPointCoordinate c = a;
+      a = b;
+      b = c;
+    }
+  /* The part of it that is in view. */
+  first = (gint64) a.y - (gint64) bar.offset;
+  last = (gint64) b.y - (gint64) bar.offset;
+  if (last < 0 || first >= self->n_rows)
+    return FALSE;
+  start = first < 0 ? 0 : gtk_ghostty_accessible_get_offset (text, (guint) first, a.x, FALSE);
+  end = last >= self->n_rows ? gtk_ghostty_accessible_get_offset (text, G_MAXUINT, 0, FALSE)
+                             : gtk_ghostty_accessible_get_offset (text, (guint) last, b.x, TRUE);
+  if (end <= start)
+    return FALSE;
+  *n_ranges = 1;
+  if (ranges != NULL)
+    {
+      *ranges = g_new (GtkAccessibleTextRange, 1);
+      (*ranges)[0].start = start;
+      (*ranges)[0].length = end - start;
+    }
+  return TRUE;
+}
+
+static gboolean
+accessible_get_attributes (GtkAccessibleText *widget, unsigned int offset, gsize *n_ranges,
+                           GtkAccessibleTextRange **ranges, char ***names, char ***values)
+{
+  *n_ranges = 0;
+  return FALSE;
+}
+
+#if GTK_CHECK_VERSION (4, 16, 0)
+static gboolean
+accessible_get_extents (GtkAccessibleText *widget, unsigned int start, unsigned int end, graphene_rect_t *extents)
+{
+  GtkGhosttyTerminal *self = GTK_GHOSTTY_TERMINAL (widget);
+  GdkRectangle cells;
+  if (!gtk_ghostty_accessible_get_cells (accessible_text (widget), start, end, &cells))
+    return FALSE;
+  graphene_rect_init (extents, (float) (self->padding_x + (guint) (cells.x * self->cell_width)),
+                      (float) (self->padding_y + (guint) (cells.y * self->cell_height)),
+                      (float) (cells.width * self->cell_width), (float) (cells.height * self->cell_height));
+  return TRUE;
+}
+
+static gboolean
+accessible_get_offset (GtkAccessibleText *widget, const graphene_point_t *point, unsigned int *offset)
+{
+  GtkGhosttyTerminal *self = GTK_GHOSTTY_TERMINAL (widget);
+  double x = point->x, y = point->y;
+  guint column, row;
+  to_grid (self, &x, &y);
+  viewport_cell (self, x, y, &column, &row);
+  *offset = gtk_ghostty_accessible_get_offset (accessible_text (widget), row, column, FALSE);
+  return TRUE;
+}
+#endif
+
+static void
+accessible_text_init (GtkAccessibleTextInterface *iface)
+{
+  iface->get_contents = accessible_get_contents;
+  iface->get_contents_at = accessible_get_contents_at;
+  iface->get_caret_position = accessible_get_caret_position;
+  iface->get_selection = accessible_get_selection;
+  iface->get_attributes = accessible_get_attributes;
+#if GTK_CHECK_VERSION (4, 16, 0)
+  iface->get_extents = accessible_get_extents;
+  iface->get_offset = accessible_get_offset;
+#endif
+}
+
+static void
+gtk_ghostty_terminal_map (GtkWidget *widget)
+{
+  GTK_WIDGET_CLASS (gtk_ghostty_terminal_parent_class)->map (widget);
+  queue_accessible_update (GTK_GHOSTTY_TERMINAL (widget));
+}
+
 static void
 update_adjustment (GtkGhosttyTerminal *self)
 {
   GhosttyTerminalScrollbar bar = { 0 };
+  queue_accessible_update (self);
   if (self->vadjustment == NULL
       || ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar) != GHOSTTY_SUCCESS)
     return;
@@ -2391,6 +2598,7 @@ set_selection (GtkGhosttyTerminal *self, const GhosttySelection *selection)
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SELECTION, selection);
   gtk_widget_queue_draw (GTK_WIDGET (self));
   g_signal_emit (self, signals[SIGNAL_SELECTION_CHANGED], 0);
+  gtk_accessible_text_update_selection_bound (GTK_ACCESSIBLE_TEXT (self));
 }
 
 /* The selected text as Ghostty copies it: soft wraps joined, trailing blanks trimmed. */
@@ -4669,6 +4877,7 @@ gtk_ghostty_terminal_dispose (GObject *object)
   g_clear_pointer (&self->context_menu, gtk_widget_unparent);
   g_clear_object (&self->context_menu_model);
   g_clear_handle_id (&self->animation_id, g_source_remove);
+  g_clear_handle_id (&self->accessible_id, g_source_remove);
   stop_autoscroll (self);
   g_clear_pointer (&self->held_output, g_byte_array_unref);
   g_clear_handle_id (&self->selection_check_id, g_source_remove);
@@ -4685,6 +4894,7 @@ gtk_ghostty_terminal_finalize (GObject *object)
 {
   GtkGhosttyTerminal *self = GTK_GHOSTTY_TERMINAL (object);
   g_clear_pointer (&self->row_cache, g_ptr_array_unref);
+  gtk_ghostty_accessible_free (self->accessible);
   ghostty_render_state_row_cells_free (self->cells);
   ghostty_render_state_row_iterator_free (self->rows);
   if (self->images != NULL)
@@ -4736,6 +4946,7 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
   object_class->dispose = gtk_ghostty_terminal_dispose;
   object_class->finalize = gtk_ghostty_terminal_finalize;
   widget_class->measure = gtk_ghostty_terminal_measure;
+  widget_class->map = gtk_ghostty_terminal_map;
   widget_class->size_allocate = gtk_ghostty_terminal_size_allocate;
   widget_class->snapshot = gtk_ghostty_terminal_snapshot;
   widget_class->realize = gtk_ghostty_terminal_realize;
@@ -5131,6 +5342,7 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   self->pending_events = g_array_new (FALSE, FALSE, sizeof (PendingEvent));
   g_array_set_clear_func (self->pending_events, pending_event_clear);
   self->row_cache = g_ptr_array_new_with_free_func (row_free);
+  self->accessible = gtk_ghostty_accessible_new ();
   self->font = pango_font_description_from_string (DEFAULT_FONT);
 
   if (ghostty_terminal_new (NULL, &self->terminal, self->columns, self->n_rows) != GHOSTTY_SUCCESS)

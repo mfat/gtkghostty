@@ -55,7 +55,7 @@ class Pty(GObject.Object):
     @typing.overload
     def connect(self, detailed_signal: str, handler: typing.Callable[..., typing.Any], *args: typing.Any) -> int: ...
 
-class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, Gtk.Scrollable):
+class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.AccessibleText, Gtk.Buildable, Gtk.ConstraintTarget, Gtk.Scrollable):
     """A terminal: it shows the output it is given and reports what the user types."""
     class Props(Gtk.Widget.Props):
         allow_clipboard_write: bool
