@@ -88,8 +88,6 @@ it when the button is let go, as VTE does: what was on the screen is what gets c
 
 - Accessibility (`GtkAccessibleText`): logical lines with soft wraps joined, and row identities to
   tell scrolling from new output. Kwi's `TerminalAccessible` is the design reference.
-- Kitty graphics, with file, temporary-file and shared-memory media off by default (over SSH
-  they would let a remote program read local files).
 - Search selects one hit and does not highlight all of them.
 - `encoding` covers ASCII-compatible legacy encodings (Latin-1, Shift_JIS, GBK and the like)
   by converting at the edges; libghostty-vt itself only reads UTF-8, so UTF-16 is out.
