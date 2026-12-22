@@ -58,11 +58,11 @@ python3 examples/pty_demo.py
 
 ### Installing
 
-libghostty-vt is a separate library, and programs that use gtkghostty need to find it. No distribution
-is known to package it yet, so there are two ways.
+libghostty-vt is a separate library, and programs that use gtkghostty need to find it. Arch and
+Fedora 46 have a package of it; Debian and Ubuntu do not. There are two ways.
 
 **Built in:** `-Dbuiltin_libghostty_vt=true` makes it part of gtkghostty, and nothing else is needed.
-This is for packages where there is none of libghostty-vt (a PPA, COPR or the AUR) and for
+This is for systems without a package of libghostty-vt and for
 applications that ship their own copy. A fix in libghostty-vt then needs a new build of gtkghostty,
 and the package has to carry libghostty-vt's licence (`share/licenses/libghostty-vt`).
 

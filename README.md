@@ -32,7 +32,13 @@ and `reply` signals back. See [`examples/`](examples/); Python type stubs are in
 ## Install
 
 Windows: unzip a [release](https://github.com/mfat/gtkghostty/releases) zip over its gvsbuild GTK.
-Linux and macOS: [build from source](docs/BUILDING.md).
+macOS and other Linux: [build from source](docs/BUILDING.md).
+
+**Debian 13, Ubuntu 24.04 and newer:** add the
+[APT repository](https://github.com/mfat/sshpilot-ppa#readme), then
+`sudo apt install gir1.2-gtkghostty-1` for Python, or `libgtkghostty-dev` for C and Vala.
+
+**Arch:** [`gtkghostty`](https://aur.archlinux.org/packages/gtkghostty) in the AUR.
 
 ## More
 

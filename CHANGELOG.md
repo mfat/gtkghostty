@@ -2,11 +2,12 @@
 
 The names below are those of the C API; other languages use their own spelling.
 
-## Unreleased
+## 0.11.0 (2026-12-22)
 
 ### New
 
 - **`-Dbuiltin_libghostty_vt=true`** builds libghostty-vt into the library, for systems without a package of it. The ready-made libghostty-vt for Linux now includes what that needs.
+- **Packages** for Debian and Ubuntu, attached to releases, and files for Arch and Fedora.
 - **Guides:** [moving from VTE](docs/FROM_VTE.md), and installing on macOS.
 
 ## 0.10.0 (2026-12-22)
