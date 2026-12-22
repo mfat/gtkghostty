@@ -12,21 +12,21 @@ def get_micro_version() -> int: ...
 def get_minor_version() -> int: ...
 
 class CursorShape(GObject.GEnum):
-    BLOCK: CursorShape
-    IBEAM: CursorShape
-    UNDERLINE: CursorShape
+    BLOCK = 0
+    IBEAM = 1
+    UNDERLINE = 2
 
 class EraseBinding(GObject.GEnum):
-    AUTO: EraseBinding
-    ASCII_BACKSPACE: EraseBinding
-    ASCII_DELETE: EraseBinding
-    DELETE_SEQUENCE: EraseBinding
+    AUTO = 0
+    ASCII_BACKSPACE = 1
+    ASCII_DELETE = 2
+    DELETE_SEQUENCE = 3
 
 class OptionAsAlt(GObject.GEnum):
-    NEVER: OptionAsAlt
-    ALWAYS: OptionAsAlt
-    LEFT: OptionAsAlt
-    RIGHT: OptionAsAlt
+    NEVER = 0
+    ALWAYS = 1
+    LEFT = 2
+    RIGHT = 3
 
 class Pty(GObject.Object):
     def __init__(self, **properties: typing.Any) -> None: ...

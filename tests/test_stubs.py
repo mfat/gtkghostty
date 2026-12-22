@@ -5,7 +5,10 @@
 from __future__ import annotations
 
 import ast
+import importlib.metadata
+import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -51,3 +54,45 @@ def test_stubs_say_what_may_be_none_and_what_handlers_return():
                  "encoding: typing.Optional[str]", "context_menu_model: typing.Optional[Gio.MenuModel]"):
         assert f"        {prop}\n" in stub
     assert 'Literal["unsafe-paste"], handler: typing.Callable[[Terminal, str], bool]' in stub
+
+
+TYPED = """
+from gi.repository import GtkGhostty
+
+def ask(terminal: GtkGhostty.Terminal, text: str) -> bool: return True
+
+terminal = GtkGhostty.Terminal()
+terminal.connect("unsafe-paste", ask)
+terminal.set_cursor_shape(GtkGhostty.CursorShape.IBEAM)
+version: int = GtkGhostty.get_major_version()
+text: str = terminal.get_text()
+model = terminal.props.context_menu_model
+if model is not None:
+    model.get_n_items()
+model.get_n_items()  # wrong: may be None
+number: int = terminal.get_text()  # wrong
+"""
+
+
+def test_a_type_checker_understands_the_stubs(tmp_path):
+    if importlib.util.find_spec("mypy") is None:
+        pytest.skip("needs mypy")
+    try:
+        installed = importlib.metadata.distribution("PyGObject-stubs").locate_file("gi-stubs")
+    except importlib.metadata.PackageNotFoundError:
+        pytest.skip("needs PyGObject-stubs")
+    # As installed next to PyGObject-stubs; MYPYPATH wants the plain name.
+    shutil.copytree(installed, tmp_path / "path" / "gi")
+    stub = shutil.copy(COMMITTED, tmp_path / "path" / "gi" / "repository")
+    program = tmp_path / "typed.py"
+    program.write_text(TYPED, encoding="utf-8")
+    done = subprocess.run([sys.executable, "-m", "mypy", "--no-site-packages", "--check-untyped-defs",
+                           "--cache-dir", str(tmp_path / "cache"), str(program), str(stub)],
+                          env=dict(os.environ, MYPYPATH=str(tmp_path / "path")), cwd=tmp_path,
+                          capture_output=True, text=True)
+    errors = [line for line in done.stdout.splitlines() if ": error: " in line]
+    lines = TYPED.splitlines()
+    ours = [line for line in errors if "typed.py:" in line or "GtkGhostty.pyi:" in line]
+    assert all("typed.py:" in line for line in ours), done.stdout
+    found = {int(line.split("typed.py:")[1].split(":")[0]) for line in ours}
+    assert found == {n for n, line in enumerate(lines, 1) if "# wrong" in line}, done.stdout + done.stderr

@@ -167,7 +167,7 @@ def main(argv=None) -> int:
     for enum in namespace.findall("c:enumeration", NS):
         lines.append(f"class {enum.get('name')}(GObject.GEnum):")
         for member in enum.findall("c:member", NS):
-            lines.append(f"    {member.get('name').upper()}: {enum.get('name')}")
+            lines.append(f"    {member.get('name').upper()} = {member.get('value')}")
         lines.append("")
     for cls in namespace.findall("c:class", NS):
         name = cls.get("name")
