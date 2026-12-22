@@ -2,7 +2,7 @@
 
 The names below are those of the C API; other languages use their own spelling.
 
-## Unreleased
+## 0.10.0 (2026-12-22)
 
 ### New
 
