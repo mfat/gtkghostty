@@ -1480,8 +1480,6 @@ decode_png (void *userdata, const GhosttyAllocator *allocator, const uint8_t *da
     return false;
   width = (gsize) gdk_texture_get_width (texture);
   height = (gsize) gdk_texture_get_height (texture);
-  if (width == 0 || height == 0 || width * height > 64u * 1024 * 1024)
-    return false;
   size = width * height * 4;
   if (width > 0 && height > 0 && width * height <= 64u * 1024 * 1024)
     pixels = ghostty_alloc (allocator, size);
@@ -1491,10 +1489,10 @@ decode_png (void *userdata, const GhosttyAllocator *allocator, const uint8_t *da
       return false;
     }
   downloader = gdk_texture_downloader_new (texture);
-  gdk_texture_downloader_free (downloader);
-  g_object_unref (texture);
   gdk_texture_downloader_set_format (downloader, GDK_MEMORY_R8G8B8A8);   /* straight alpha, as the library wants */
   gdk_texture_downloader_download_into (downloader, pixels, width * 4);
+  gdk_texture_downloader_free (downloader);
+  g_object_unref (texture);
   out->width = (uint32_t) width;
   out->height = (uint32_t) height;
   out->data = pixels;
@@ -1578,9 +1576,9 @@ image_texture (GtkGhosttyTerminal *self, guint32 id, guint64 generation)
       cached = g_new0 (CachedImage, 1);
       g_hash_table_insert (self->textures, GUINT_TO_POINTER (id), cached);
     }
-  g_bytes_unref (bytes);
   g_clear_object (&cached->texture);
   cached->texture = gdk_memory_texture_new ((int) width, (int) height, memory_format, bytes, width * channels);
+  g_bytes_unref (bytes);
   cached->generation = generation;
   return cached->texture;
 }
@@ -3370,24 +3368,14 @@ gtk_ghostty_terminal_search_find (GtkGhosttyTerminal *self, gboolean backwards)
 
 /* -------------------------------------------------------------- links */
 
-/**
- * gtk_ghostty_terminal_hyperlink_at:
- * @self: the terminal
- * @x: widget x
- * @y: widget y
- *
- * Returns: (transfer full) (nullable): the OSC 8 link of the cell under
- *   (@x, @y), or %NULL
- */
-char *
-gtk_ghostty_terminal_hyperlink_at (GtkGhosttyTerminal *self, double x, double y)
+/* The OSC 8 link of the cell under a grid position (see to_grid()). */
+static char *
+hyperlink_at_grid (GtkGhosttyTerminal *self, double x, double y)
 {
   GhosttyGridRef ref;
   char buf[512];
   size_t length = 0;
   GhosttyResult result;
-  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), NULL);
-  to_grid (self, &x, &y);
   if (!viewport_ref (self, x, y, &ref))
     return NULL;
   result = ghostty_grid_ref_hyperlink_uri (&ref, (uint8_t *) buf, sizeof buf, &length);
@@ -3401,6 +3389,23 @@ gtk_ghostty_terminal_hyperlink_at (GtkGhosttyTerminal *self, double x, double y)
       return uri;
     }
   return result == GHOSTTY_SUCCESS && length > 0 ? g_strndup (buf, length) : NULL;
+}
+
+/**
+ * gtk_ghostty_terminal_hyperlink_at:
+ * @self: the terminal
+ * @x: widget x
+ * @y: widget y
+ *
+ * Returns: (transfer full) (nullable): the OSC 8 link of the cell under
+ *   (@x, @y), or %NULL
+ */
+char *
+gtk_ghostty_terminal_hyperlink_at (GtkGhosttyTerminal *self, double x, double y)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), NULL);
+  to_grid (self, &x, &y);
+  return hyperlink_at_grid (self, x, y);
 }
 
 /**
@@ -3457,7 +3462,7 @@ gtk_ghostty_terminal_hyperlink_extent_at (GtkGhosttyTerminal *self, double x, do
   char *uri;
   g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), FALSE);
   to_grid (self, &x, &y);
-  uri = gtk_ghostty_terminal_hyperlink_at (self, x, y);
+  uri = hyperlink_at_grid (self, x, y);
   if (uri == NULL)
     return FALSE;
   viewport_cell (self, x, y, &column, &row);
@@ -3468,7 +3473,7 @@ gtk_ghostty_terminal_hyperlink_extent_at (GtkGhosttyTerminal *self, double x, do
     double cy = ((double) row + 0.5) * MAX (1, self->cell_height);
     while (start > 0)
       {
-        char *other = gtk_ghostty_terminal_hyperlink_at (self, ((double) start - 0.5) * cw, cy);
+        char *other = hyperlink_at_grid (self, ((double) start - 0.5) * cw, cy);
         gboolean same = g_strcmp0 (other, uri) == 0;
         g_free (other);
         if (!same)
@@ -3477,7 +3482,7 @@ gtk_ghostty_terminal_hyperlink_extent_at (GtkGhosttyTerminal *self, double x, do
       }
     while (end < self->columns)
       {
-        char *other = gtk_ghostty_terminal_hyperlink_at (self, ((double) end + 0.5) * cw, cy);
+        char *other = hyperlink_at_grid (self, ((double) end + 0.5) * cw, cy);
         gboolean same = g_strcmp0 (other, uri) == 0;
         g_free (other);
         if (!same)

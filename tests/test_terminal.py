@@ -641,6 +641,22 @@ def test_padding_shrinks_the_grid_and_shifts_positions():
     window.destroy()
 
 
+def test_an_osc8_link_is_found_whole_inside_padding():
+    term = make()
+    window = _allocate(term, 600, 300)
+    cell_w = term.get_width() // term.get_columns()
+    cell_h = term.get_height() // term.get_rows()
+    term.set_padding(20, 30)
+    term.feed_data(b"\r\n" + LINKED)  # on the second row, columns 4 to 8
+    y = 30 + cell_h * 1.5
+    for column in range(12):
+        x = 20 + cell_w * (column + 0.5)
+        linked = 4 <= column < 8
+        assert (term.hyperlink_at(x, y) is not None) == linked
+        assert tuple(term.hyperlink_extent_at(x, y)) == ((True, 4, 8) if linked else (False, 0, 0))
+    window.destroy()
+
+
 def test_grid_size_is_the_natural_size():
     term = make(columns=60, rows=8)   # make() sets the grid size: the natural size follows
     natural_60 = term.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
