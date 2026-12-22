@@ -471,7 +471,7 @@ LINKED = b"see \x1b]8;;https://example.org/x\x1b\\here\x1b]8;;\x1b\\ and https:/
 def test_an_osc8_link_is_dashed_and_its_extent_is_known():
     term, window = _shown()
     term.feed_data(LINKED)
-    cw = term.get_width() // term.get_columns()  # cells are whole pixels
+    cw = term.get_cell_size()[0]
     ok, start, end = term.hyperlink_extent_at(5.5 * cw, 2)
     assert (ok, start, end) == (True, 4, 8)
     assert not term.hyperlink_extent_at(1, 2)[0]
@@ -484,7 +484,7 @@ def test_an_osc8_link_is_dashed_and_its_extent_is_known():
 def test_the_hovered_link_is_underlined_until_cleared():
     term, window = _shown()
     term.feed_data(LINKED)
-    cw = term.get_width() // term.get_columns()  # cells are whole pixels
+    cw = term.get_cell_size()[0]
     term.set_hovered_link(2, 13, 33)  # the plain https://plain.example
     solid = [line for line in _underlines(term) if line[2] >= 20 * cw - 1]
     assert solid and solid[0][0] == 13 * cw
@@ -500,7 +500,7 @@ def test_the_hovered_link_is_underlined_until_cleared():
 def test_the_hovered_link_stays_with_its_text_when_output_scrolls():
     term, window = _shown()
     rows = term.get_rows()
-    ch = term.get_height() // rows
+    ch = term.get_cell_size()[1]
     term.feed_data(b"\r\n" * (rows - 1) + LINKED.rstrip(b"\r\n"))  # link on the last row
     term.set_hovered_link((rows - 0.5) * ch, 13, 33)
     before = [line for line in _underlines(term) if line[2] > 50]
@@ -625,8 +625,8 @@ def test_padding_shrinks_the_grid_and_shifts_positions():
     term = make()
     window = _allocate(term, 600, 300)
     columns, rows = term.get_columns(), term.get_rows()
-    cell_w = term.get_width() // columns
-    cell_h = term.get_height() // rows
+    cell_w = term.get_cell_size()[0]
+    cell_h = term.get_cell_size()[1]
     term.feed_data(b"abcdefghijklmnop")
     # Without padding: the third cell is "c".
     line, column = term.get_line_at(cell_w * 2 + 1, 1)
@@ -653,8 +653,8 @@ def test_padding_shrinks_the_grid_and_shifts_positions():
 def test_an_osc8_link_is_found_whole_inside_padding():
     term = make()
     window = _allocate(term, 600, 300)
-    cell_w = term.get_width() // term.get_columns()
-    cell_h = term.get_height() // term.get_rows()
+    cell_w = term.get_cell_size()[0]
+    cell_h = term.get_cell_size()[1]
     term.set_padding(20, 30)
     term.feed_data(b"\r\n" + LINKED)  # on the second row, columns 4 to 8
     y = 30 + cell_h * 1.5
@@ -704,8 +704,8 @@ def _pixel(image, x, y):
 def test_kitty_graphics_image_is_drawn():
     term = make()
     window = _allocate(term, 600, 300)
-    cell_w = term.get_width() // term.get_columns()
-    cell_h = term.get_height() // term.get_rows()
+    cell_w = term.get_cell_size()[0]
+    cell_h = term.get_cell_size()[1]
     # A 2x2 red RGBA image, shown over 4 columns and 2 rows at the cursor (top left).
     red = base64.b64encode(bytes([255, 0, 0, 255]) * 4).decode()
     term.feed_data(f"\x1b_Ga=T,f=32,s=2,v=2,c=4,r=2,q=2;{red}\x1b\\".encode())
@@ -721,8 +721,8 @@ def test_kitty_graphics_image_is_drawn():
 def test_kitty_graphics_png_is_decoded_and_drawn():
     term = make()
     window = _allocate(term, 600, 300)
-    cell_w = term.get_width() // term.get_columns()
-    cell_h = term.get_height() // term.get_rows()
+    cell_w = term.get_cell_size()[0]
+    cell_h = term.get_cell_size()[1]
     # A 4x4 blue PNG (what kitten icat and most tools send: f=100).
     blue = Gdk.MemoryTexture.new(4, 4, Gdk.MemoryFormat.R8G8B8A8, GLib.Bytes.new(bytes([0, 0, 255, 255]) * 16), 16)
     png = base64.b64encode(blue.save_to_png_bytes().get_data()).decode()
