@@ -67,9 +67,12 @@ adapter.
 
 ## Security
 
-Remote output is untrusted. The widget answers queries only through `reply`, makes titles valid
-UTF-8 and draws no images yet.
+Remote output is untrusted. The widget answers queries only through `reply` and makes titles valid
+UTF-8.
 
+- **Images (Kitty graphics):** sent inline, or through a file in the temporary directory or shared
+  memory. Reading any other file a program names stays off, so that a remote program cannot have
+  local files shown. Images over 64 megapixels are not drawn.
 - **Clipboard (OSC 52):** programs may *set* the clipboard or the primary selection (plain text),
   as tmux and editors do to copy over SSH; `allow-clipboard-write` turns that off. They can never
   *read* it: no read handler is registered, so a remote host cannot see what the user copied
