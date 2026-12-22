@@ -143,8 +143,14 @@ def test_foreground_is_the_shell_at_its_prompt_and_the_job_while_it_runs():
 
     assert any(interrupted() for _ in range(10))
     assert job != pty.get_pid()
-    pty.terminate()
-    assert pump_until(lambda: exits, 5)
+
+    # Sent until it takes, too: macOS' shell can miss a hangup that comes just
+    # as it goes back to waiting at its prompt (seen once in CI).
+    def ended():
+        pty.terminate()
+        return pump_until(lambda: exits, 1.0)
+
+    assert any(ended() for _ in range(10))
     assert pty.get_foreground_pid() == -1
 
 
