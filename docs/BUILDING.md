@@ -1,6 +1,6 @@
 # Building
 
-gtkghostty needs GTK ≥ 4.14, GObject Introspection, Meson, a C compiler and libghostty-vt 1.0.
+gtkghostty needs GTK ≥ 4.14, GObject Introspection, Meson ≥ 1.1, a C compiler and libghostty-vt 1.0.
 Every recipe below is run by CI or was checked in a clean container.
 
 ## 1. libghostty-vt

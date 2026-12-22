@@ -4,7 +4,7 @@ project('gtkghostty', 'c',
   version: '0.9.0',
   license: 'LGPL-2.1-or-later',
   license_files: ['COPYING'],
-  meson_version: '>= 1.0',
+  meson_version: '>= 1.1',
   default_options: ['c_std=c11', 'warning_level=2', 'buildtype=debugoptimized'],
 )
 

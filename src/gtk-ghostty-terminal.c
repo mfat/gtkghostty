@@ -3111,8 +3111,10 @@ gtk_ghostty_terminal_get_cursor_shape (GtkGhosttyTerminal *self)
  * @self: the terminal
  * @blink: whether the cursor blinks by default
  *
- * Recorded as the terminal's default; the widget does not animate the
- * cursor yet.
+ * The default, which programs can override (DECSCUSR, mode 12). The cursor
+ * blinks only while the terminal has the focus, and follows GTK's
+ * gtk-cursor-blink, gtk-cursor-blink-time and gtk-cursor-blink-timeout
+ * settings.
  */
 void
 gtk_ghostty_terminal_set_cursor_blink (GtkGhosttyTerminal *self, gboolean blink)

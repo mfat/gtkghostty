@@ -118,7 +118,7 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
     def set_colors(self, foreground: typing.Optional[Gdk.RGBA], background: typing.Optional[Gdk.RGBA], cursor: typing.Optional[Gdk.RGBA], palette: typing.Optional[typing.Sequence[Gdk.RGBA]]) -> None: """Sets the theme. These are defaults: programs can still change colours with OSC sequences, as in other terminals."""
     def set_context_menu_model(self, model: typing.Optional[Gio.MenuModel]) -> None: """Sets the Terminal 'context-menu-model' property."""
     def set_copy_on_select(self, value: bool) -> None: """Sets the Terminal 'copy-on-select' property."""
-    def set_cursor_blink(self, blink: bool) -> None: """Recorded as the terminal's default; the widget does not animate the cursor yet."""
+    def set_cursor_blink(self, blink: bool) -> None: """The default, which programs can override (DECSCUSR, mode 12). The cursor blinks only while the terminal has the focus, and follows GTK's gtk-cursor-blink, gtk-cursor-blink-time and gtk-cursor-blink-timeout settings."""
     def set_cursor_shape(self, shape: CursorShape) -> None: """Sets the shape the cursor has unless the program chooses another (DECSCUSR). Applied as soon as the program is between escape sequences."""
     def set_delete_binding(self, binding: EraseBinding) -> None: """Sets the Terminal 'delete-binding' property."""
     def set_encoding(self, encoding: typing.Optional[str]) -> bool: """For programs and hosts that do not use UTF-8. Encodings that keep ASCII as it is work; UTF-16 and other non-ASCII-compatible ones do not. "Shift_JIS" means Windows' CP932, which keeps the backslash."""
