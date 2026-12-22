@@ -23,8 +23,9 @@ if python.found()
       args: ['-m', 'pytest', '-q', '-p', 'no:cacheprovider', files('test_' + name + '.py')],
       env: env,
       depends: [libgtkghostty] + gir,
-      # The keyboard tests need the focus.
-      is_parallel: name != 'keyboard' and name != 'macos_keyboard',
+      # These open windows, and a display has one focus: what is drawn and
+      # where keys go depends on it.
+      is_parallel: name not in ['accessible_widget', 'keyboard', 'macos_keyboard', 'terminal'],
       timeout: 180,
     )
   endforeach
