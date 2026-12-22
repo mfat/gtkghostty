@@ -331,7 +331,14 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
         _exit (127);
       if (child_envp != NULL)
         environ = child_envp;
-      signal (SIGPIPE, SIG_DFL);
+      /* Ignored and blocked signals survive exec: an application started
+       * with SIGINT ignored (a script's background job) would run programs
+       * that Ctrl+C cannot stop. */
+      for (int number = 1; number < NSIG; number++)
+        if (number != SIGKILL && number != SIGSTOP)
+          signal (number, SIG_DFL);
+      sigemptyset (&no_signals);
+      sigprocmask (SIG_SETMASK, &no_signals, NULL);
       execvp (child_argv[0], child_argv);
       _exit (127);
     }
@@ -354,6 +361,7 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
   self->read_source = g_unix_fd_add (master, G_IO_IN | G_IO_HUP | G_IO_ERR, on_master_readable, self);
   self->child_source = g_child_watch_add ((GPid) pid, on_child_exited, self);
   return TRUE;
+  sigset_t no_signals;
 }
 
 /* A pseudo terminal for a program someone else starts: the caller gets the
