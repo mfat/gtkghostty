@@ -38,6 +38,7 @@ Linux and macOS: [build from source](docs/BUILDING.md).
 
 - [API reference](https://mfat.github.io/gtkghostty/)
 - [Building](docs/BUILDING.md)
+- [Moving from VTE](docs/FROM_VTE.md)
 - [API stability](docs/API_STABILITY.md): what stays compatible, and how it is checked
 - [Design](docs/DESIGN.md): how it works, platform notes, what is not done yet
 - [Changes](CHANGELOG.md), [Contributing](CONTRIBUTING.md), [Security](SECURITY.md)

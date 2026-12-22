@@ -46,5 +46,5 @@ show_class_hierarchy = true
 base_url = "https://github.com/mfat/gtkghostty/blob/main/"
 
 [extra]
-content_files = ["start.md", "API_STABILITY.md"]
+content_files = ["start.md", "FROM_VTE.md", "API_STABILITY.md"]
 urlmap_file = "urlmap.js"
