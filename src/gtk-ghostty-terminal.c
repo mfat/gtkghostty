@@ -1468,12 +1468,14 @@ static bool
 decode_png (void *userdata, const GhosttyAllocator *allocator, const uint8_t *data, size_t length,
             GhosttySysImage *out)
 {
-  g_autoptr (GBytes) bytes = g_bytes_new_static (data, length);
-  g_autoptr (GdkTexture) texture = gdk_texture_new_from_bytes (bytes, NULL);
-  g_autoptr (GdkTextureDownloader) downloader = NULL;
+  /* Freed by hand: g_autoptr needs GCC or Clang, and MSVC builds this too. */
+  GBytes *bytes = g_bytes_new_static (data, length);
+  GdkTexture *texture = gdk_texture_new_from_bytes (bytes, NULL);
+  GdkTextureDownloader *downloader;
   gsize width, height, size;
-  uint8_t *pixels;
+  uint8_t *pixels = NULL;
 
+  g_bytes_unref (bytes);
   if (texture == NULL)
     return false;
   width = (gsize) gdk_texture_get_width (texture);
@@ -1481,10 +1483,16 @@ decode_png (void *userdata, const GhosttyAllocator *allocator, const uint8_t *da
   if (width == 0 || height == 0 || width * height > 64u * 1024 * 1024)
     return false;
   size = width * height * 4;
-  pixels = ghostty_alloc (allocator, size);
+  if (width > 0 && height > 0 && width * height <= 64u * 1024 * 1024)
+    pixels = ghostty_alloc (allocator, size);
   if (pixels == NULL)
-    return false;
+    {
+      g_object_unref (texture);
+      return false;
+    }
   downloader = gdk_texture_downloader_new (texture);
+  gdk_texture_downloader_free (downloader);
+  g_object_unref (texture);
   gdk_texture_downloader_set_format (downloader, GDK_MEMORY_R8G8B8A8);   /* straight alpha, as the library wants */
   gdk_texture_downloader_download_into (downloader, pixels, width * 4);
   out->width = (uint32_t) width;
@@ -1527,7 +1535,7 @@ image_texture (GtkGhosttyTerminal *self, guint32 id, guint64 generation)
     GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_FORMAT, GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_PIXELS,
   };
   void *values[] = { &width, &height, &format, &pixels };
-  g_autoptr (GBytes) bytes = NULL;
+  GBytes *bytes;
   gsize channels;
   GdkMemoryFormat memory_format;
 
@@ -1570,6 +1578,7 @@ image_texture (GtkGhosttyTerminal *self, guint32 id, guint64 generation)
       cached = g_new0 (CachedImage, 1);
       g_hash_table_insert (self->textures, GUINT_TO_POINTER (id), cached);
     }
+  g_bytes_unref (bytes);
   g_clear_object (&cached->texture);
   cached->texture = gdk_memory_texture_new ((int) width, (int) height, memory_format, bytes, width * channels);
   cached->generation = generation;
