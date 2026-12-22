@@ -16,9 +16,13 @@ mkdir -p "$work"
 meson compile -C "$work/base" >>"$work/build.log" || { cat "$work/build.log"; exit 1; }
 old=$work/base/src new=$build/src lib=libgtkghostty-1.so.0
 vt=${LIBGHOSTTY_VT_LIBDIR:+:$LIBGHOSTTY_VT_LIBDIR}
+. "$here/tests/compat/installed.sh"
 status=0
 fail() { echo "FAILED: $1"; status=1; }
 
+echo "gtkghostty $(git -C "$here" describe --tags --always 2>/dev/null || echo unknown) compared with" \
+  "$(cat "$here/tests/compat/baseline"), on $(uname -m) with GTK $(pkg-config --modversion gtk4)"
+echo
 echo "== Introspected API"
 python3 "$here/tools/check_api.py" "$old/GtkGhostty-1.gir" "$new/GtkGhostty-1.gir" || fail "introspected API"
 
@@ -44,6 +48,9 @@ for run in "old old" "old new" "new new"; do
   echo "consumer-$1 with the $2 library:"
   LD_LIBRARY_PATH="$libs$vt" "$work/consumer-$1" || fail "consumer-$1 with the $2 library"
 done
+
+echo "== Installed, used from outside the source"
+check_installed "$here" "$work" || fail "the installed library"
 
 echo "== The old release's own Python tests with the new library"
 for test in pty terminal; do

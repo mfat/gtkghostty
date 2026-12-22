@@ -72,10 +72,15 @@ CI runs `tests/compat/check.sh` on Linux, x86-64 and ARM64, against the release 
 
 1. `tools/check_api.py` compares the introspection data.
 2. `abidiff` compares the compiled libraries' public interface.
-3. No symbol without the public prefix is exported.
+3. The exported symbols are exactly the functions the headers declare (`tests/test_exports.py`,
+   on Windows and macOS too).
 4. A C program compiled against the old release runs with the new library, the same binary; and
    its source compiles against the new headers without warnings.
-5. The old release's own Python tests run with the new library.
+5. The old release's own Python tests run with the new library, on Windows and macOS too.
+6. The library is installed, for the system and privately, and used with only what was installed.
+
+Releases carry the result for each architecture as `compatibility-<arch>.txt`. A type checker
+(mypy) reads the Python stubs in `tests/test_stubs.py`.
 
 `tests/compat/negative.sh` and `tests/test_check_api.py` break the interface on purpose and expect
 the checks to notice.
@@ -84,5 +89,12 @@ Intentional exceptions are listed with a reason in `tests/compat/abidiff.ignore`
 point `tests/compat/baseline` at it and empty that list; do not change either just to make a
 failing check pass.
 
-Not checked yet: the exported symbols and old programs on Windows and macOS, and the oldest
-supported GTK.
+## Tested versions
+
+| | Oldest | Newest |
+|---|---|---|
+| GTK | 4.14 (Ubuntu 24.04, in CI) | what Homebrew has (macOS, in CI) |
+| libghostty-vt | 1.0.0 (in CI) | 1.0.0 |
+
+Not checked: a compiled old C program on Windows and macOS (Linux only), and a libghostty-vt
+packaged by a distribution rather than built by this project's script.

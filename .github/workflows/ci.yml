@@ -49,7 +49,13 @@ jobs:
         env:
           GDK_BACKEND: x11
           LIBGHOSTTY_VT_LIBDIR: /home/runner/deps/ghostty-vt/lib
-        run: xvfb-run -a tests/run.sh _build -rs
+        run: |
+          # A type checker for the stubs. PyGObject-stubs asks for a newer
+          # PyGObject than Ubuntu has, but only its stub files are read.
+          python3 -m venv --system-site-packages _venv
+          _venv/bin/pip install --quiet mypy
+          _venv/bin/pip install --quiet --no-deps PyGObject-stubs
+          PATH="$PWD/_venv/bin:$PATH" xvfb-run -a tests/run.sh _build -rs
 
   linux-libghostty-vt:
     # Prebuilt libghostty-vt for applications that bundle it without building
@@ -102,19 +108,23 @@ jobs:
           git worktree add "$RUNNER_TEMP/baseline" "$tag"
           vt=$(echo "$RUNNER_TEMP"/vt/libghostty-vt-*)
           export PKG_CONFIG_PATH="$vt/lib/pkgconfig" LIBGHOSTTY_VT_LIBDIR="$vt/lib"
-          xvfb-run -a tests/compat/check.sh "$RUNNER_TEMP/baseline" _build
+          report=dist/compatibility-${{ matrix.arch }}.txt
+          xvfb-run -a tests/compat/check.sh "$RUNNER_TEMP/baseline" _build >"$report" || { cat "$report"; exit 1; }
+          cat "$report"
           tests/compat/negative.sh _build
 
       - uses: actions/upload-artifact@v4
         with:
           name: libghostty-vt-linux-${{ matrix.arch }}
-          path: dist/libghostty-vt-*-linux-*.tar.gz*
+          path: |
+            dist/libghostty-vt-*-linux-*.tar.gz*
+            dist/compatibility-*.txt
 
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.ref_name }}" dist/libghostty-vt-*-linux-*.tar.gz* --clobber
+        run: gh release upload "${{ github.ref_name }}" dist/libghostty-vt-*-linux-*.tar.gz* dist/compatibility-*.txt --clobber
 
   macos:
     # Homebrew GTK 4, as GTK apps on macOS usually get it. GTK runs on the
@@ -155,6 +165,12 @@ jobs:
           python3 -m venv --system-site-packages _venv
           _venv/bin/pip install --quiet pytest pyobjc-framework-Quartz pyobjc-framework-Cocoa
           PATH="$PWD/_venv/bin:$PATH" tests/run.sh _build -rs
+          # The last release's own tests, with this library.
+          tag=$(cat tests/compat/baseline)
+          git fetch --depth 1 origin "refs/tags/$tag:refs/tags/$tag"
+          git worktree add "$RUNNER_TEMP/baseline" "$tag"
+          export GI_TYPELIB_PATH="$PWD/_build/src" DYLD_LIBRARY_PATH="$PWD/_build/src:$LIBGHOSTTY_VT_LIBDIR"
+          _venv/bin/python -m pytest -q "$RUNNER_TEMP/baseline/tests/test_pty.py" "$RUNNER_TEMP/baseline/tests/test_terminal.py"
 
   windows-gvsbuild:
     # Visual Studio build against gvsbuild's GTK, for apps that ship gvsbuild
@@ -193,7 +209,13 @@ jobs:
         run: |
           $env:PATH = "$PWD\_win\prefix\bin;$PWD\_win\ghostty-vt\bin;C:\gtk-build\gtk\x64\release\bin;$env:PATH"
           $env:GI_TYPELIB_PATH = "$PWD\_win\prefix\lib\girepository-1.0;C:\gtk-build\gtk\x64\release\lib\girepository-1.0"
+          $PSNativeCommandUseErrorActionPreference = $true
           python -m pytest -q -p no:cacheprovider tests -rs
+          # The last release's own tests, with this library.
+          $tag = Get-Content tests\compat\baseline
+          git fetch --depth 1 origin "refs/tags/${tag}:refs/tags/${tag}"
+          git worktree add _win\baseline $tag
+          python -m pytest -q -p no:cacheprovider _win\baseline\tests\test_pty.py _win\baseline\tests\test_terminal.py
 
       - uses: actions/upload-artifact@v4
         with:
