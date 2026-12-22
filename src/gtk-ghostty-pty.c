@@ -68,6 +68,7 @@ struct _GtkGhosttyPty
   GObject parent_instance;
 
   int pid;
+  GtkGhosttyTerminal *terminal;    /* the attached one, weak */
   guint cell_width, cell_height;   /* from the attached terminal, for the pixel size */
   gboolean exit_seen;      /* the process ended */
   gboolean eof;            /* the last output was read */
@@ -1216,13 +1217,22 @@ on_pty_output (GtkGhosttyPty *self, GBytes *data, GtkGhosttyTerminal *terminal)
  * Feeds the program's output to @terminal and writes the terminal's input
  * and replies back; resizes follow the terminal. On Windows the terminal is
  * also set to the legacy keyboard and to keep its history on resize, as
- * ConPTY needs. The connections end when either object is finalized.
+ * ConPTY needs.
+ *
+ * A pty has one terminal at a time: attaching the one it already has does
+ * nothing, and attaching another detaches the first (see
+ * gtk_ghostty_pty_detach()). The connections also end when either object is
+ * disposed of.
  */
 void
 gtk_ghostty_pty_attach (GtkGhosttyPty *self, GtkGhosttyTerminal *terminal)
 {
   g_return_if_fail (GTK_GHOSTTY_IS_PTY (self));
   g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (terminal));
+  if (self->terminal == terminal)
+    return;
+  gtk_ghostty_pty_detach (self);
+  g_set_weak_pointer (&self->terminal, terminal);
 #ifdef G_OS_WIN32
   gtk_ghostty_terminal_set_legacy_keyboard (terminal, TRUE);
   gtk_ghostty_terminal_set_pull_history_on_grow (terminal, FALSE);
@@ -1237,12 +1247,37 @@ gtk_ghostty_pty_attach (GtkGhosttyPty *self, GtkGhosttyTerminal *terminal)
                           gtk_ghostty_terminal_get_rows (terminal));
 }
 
+/**
+ * gtk_ghostty_pty_detach:
+ * @self: the pty
+ *
+ * Undoes gtk_ghostty_pty_attach(): the terminal keeps what it shows and its
+ * settings, but gets no more output, and its input no longer reaches the
+ * program. The program runs on, and #GtkGhosttyPty::output is still emitted:
+ * output that arrives while no terminal is attached is not kept for the next
+ * one. Does nothing when no terminal is attached.
+ */
+void
+gtk_ghostty_pty_detach (GtkGhosttyPty *self)
+{
+  GtkGhosttyTerminal *terminal;
+  g_return_if_fail (GTK_GHOSTTY_IS_PTY (self));
+  terminal = self->terminal;
+  if (terminal == NULL)
+    return;
+  g_signal_handlers_disconnect_by_func (terminal, on_terminal_bytes, self);  /* input and reply */
+  g_signal_handlers_disconnect_by_func (terminal, on_terminal_size, self);
+  g_signal_handlers_disconnect_by_func (self, on_pty_output, terminal);
+  g_clear_weak_pointer (&self->terminal);
+}
+
 /* ------------------------------------------------------------- GObject */
 
 static void
 gtk_ghostty_pty_dispose (GObject *object)
 {
   GtkGhosttyPty *self = GTK_GHOSTTY_PTY (object);
+  gtk_ghostty_pty_detach (self);
   /* Dropping the last reference to a running program ends it. */
   if (!self->exit_seen)
     gtk_ghostty_pty_terminate (self);

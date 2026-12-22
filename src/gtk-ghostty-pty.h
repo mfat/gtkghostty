@@ -64,5 +64,7 @@ gboolean       gtk_ghostty_pty_is_running  (GtkGhosttyPty      *self);
 GTK_GHOSTTY_API
 void           gtk_ghostty_pty_attach      (GtkGhosttyPty      *self,
                                             GtkGhosttyTerminal *terminal);
+GTK_GHOSTTY_API
+void           gtk_ghostty_pty_detach      (GtkGhosttyPty      *self);
 
 G_END_DECLS

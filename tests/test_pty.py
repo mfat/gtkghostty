@@ -181,6 +181,77 @@ def test_open_is_not_available_on_windows():
         GtkGhostty.Pty.open(60, 10)
 
 
+def echoing():
+    """A program that sends every byte back once, and a terminal showing it."""
+    term, pty, exits = attached(["/bin/sh", "-c", "stty raw -echo; echo ready; exec cat"])
+    assert pump_until(lambda: "ready" in term.get_text())
+    return term, pty, exits
+
+
+def typed(term, *texts):
+    for text in texts:
+        term.paste_text(text)
+    pump_until(lambda: False, 0.5)
+
+
+@pytest.mark.skipif(WINDOWS, reason="stty and cat are POSIX")
+def test_attaching_the_same_terminal_again_changes_nothing():
+    term, pty, _exits = echoing()
+    pty.attach(term)
+    typed(term, "Q")
+    assert term.get_text().count("Q") == 1
+
+
+@pytest.mark.skipif(WINDOWS, reason="stty and cat are POSIX")
+def test_attaching_another_terminal_moves_the_program_there():
+    first, pty, _exits = echoing()
+    second = GtkGhostty.Terminal()
+    second.set_grid_size(60, 10)
+    pty.attach(second)
+    typed(first, "Q")
+    typed(second, "Z")
+    assert "Q" not in first.get_text() + second.get_text()
+    assert "Z" not in first.get_text() and second.get_text().count("Z") == 1
+    pty.attach(first)  # and back
+    typed(first, "Y")
+    assert first.get_text().count("Y") == 1 and "Y" not in second.get_text()
+
+
+@pytest.mark.skipif(WINDOWS, reason="stty and cat are POSIX")
+def test_detach_leaves_the_program_running():
+    term, pty, exits = echoing()
+    outputs = []
+    pty.connect("output", lambda _p, data: outputs.append(data.get_data()))
+    pty.detach()
+    pty.detach()  # nothing attached: nothing to do
+    typed(term, "Q")
+    assert outputs == [] and pty.is_running()
+    pty.write_data(b"Z")
+    assert pump_until(lambda: outputs)
+    assert "Z" not in term.get_text()
+    pty.attach(term)
+    typed(term, "Y")
+    assert term.get_text().count("Y") == 1
+
+
+@pytest.mark.skipif(WINDOWS, reason="stty and cat are POSIX")
+def test_the_program_outlives_its_terminal():
+    import gc
+    import weakref
+    term, pty, _exits = echoing()
+    gone = []
+    weakref.finalize(term, gone.append, True)
+    del term
+    gc.collect()
+    assert gone
+    pty.detach()
+    second = GtkGhostty.Terminal()
+    second.set_grid_size(60, 10)
+    pty.attach(second)
+    typed(second, "Z")
+    assert second.get_text().count("Z") == 1
+
+
 def test_missing_program_is_reported():
     if WINDOWS:
         with pytest.raises(GLib.Error):
