@@ -189,7 +189,7 @@ jobs:
           git fetch --depth 1 origin "refs/tags/$tag:refs/tags/$tag"
           git worktree add "$RUNNER_TEMP/baseline" "$tag"
           export GI_TYPELIB_PATH="$PWD/_build/src" DYLD_LIBRARY_PATH="$PWD/_build/src:$LIBGHOSTTY_VT_LIBDIR"
-          _venv/bin/python -m pytest -q "$RUNNER_TEMP/baseline/tests/test_pty.py" "$RUNNER_TEMP/baseline/tests/test_terminal.py"
+          _venv/bin/python -m pytest -q -k "not version_is" "$RUNNER_TEMP/baseline/tests/test_pty.py" "$RUNNER_TEMP/baseline/tests/test_terminal.py"
 
   windows-gvsbuild:
     # Visual Studio build against gvsbuild's GTK, for apps that ship gvsbuild
@@ -234,7 +234,7 @@ jobs:
           $tag = Get-Content tests\compat\baseline
           git fetch --depth 1 origin "refs/tags/${tag}:refs/tags/${tag}"
           git worktree add _win\baseline $tag
-          python -m pytest -q -p no:cacheprovider _win\baseline\tests\test_pty.py _win\baseline\tests\test_terminal.py
+          python -m pytest -q -p no:cacheprovider -k "not version_is" _win\baseline\tests\test_pty.py _win\baseline\tests\test_terminal.py
 
       - uses: actions/upload-artifact@v4
         with:

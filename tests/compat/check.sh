@@ -36,7 +36,7 @@ if nm -D --defined-only "$new/$lib" | awk '{print $3}' | grep -v '^gtk_ghostty_'
 echo "== The old program: source with the new headers, binary with the new library"
 cc=${CC:-cc}
 flags="$(pkg-config --cflags gtk4) -Wall -Werror"
-$cc $flags -I"$baseline/src" "$here/tests/compat/consumer.c" -o "$work/consumer-old" \
+$cc $flags -I"$baseline/src" -I"$old" "$here/tests/compat/consumer.c" -o "$work/consumer-old" \
   -L"$old" -l:$lib $(pkg-config --libs gtk4) -Wl,--allow-shlib-undefined
 $cc $flags -I"$here/src" -I"$new" "$here/tests/compat/consumer.c" -o "$work/consumer-new" \
   -L"$new" -l:$lib $(pkg-config --libs gtk4) -Wl,--allow-shlib-undefined || fail "compiling with the new headers"
@@ -53,9 +53,10 @@ echo "== Installed, used from outside the source"
 check_installed "$here" "$work" || fail "the installed library"
 
 echo "== The old release's own Python tests with the new library"
+# All but the one that expects that release's version number.
 for test in pty terminal; do
   GI_TYPELIB_PATH="$new" LD_LIBRARY_PATH="$new$vt" \
-    python3 -m pytest -q -p no:cacheprovider -W ignore "$baseline/tests/test_$test.py" >"$work/$test.log" 2>&1 &
+    python3 -m pytest -q -p no:cacheprovider -W ignore -k "not version_is" "$baseline/tests/test_$test.py" >"$work/$test.log" 2>&1 &
   eval "pid_$test=$!"
 done
 for test in pty terminal; do

@@ -3,7 +3,7 @@
  */
 /* An application written for an older gtkghostty. check.sh compiles it
  * against the baseline release and runs the same binary with the new library:
- * use only what the baseline has (0.9.0 at present). */
+ * use only what the baseline has (0.10.0 at present). */
 #include <gtkghostty.h>
 #include <string.h>
 
@@ -124,7 +124,11 @@ main (void)
   g_assert_cmpint (gtk_ghostty_terminal_get_cursor_shape (terminal), ==, GTK_GHOSTTY_CURSOR_SHAPE_UNDERLINE);
   gtk_ghostty_terminal_set_option_as_alt (terminal, GTK_GHOSTTY_OPTION_AS_ALT_RIGHT);
   g_assert_cmpint (gtk_ghostty_terminal_get_option_as_alt (terminal), ==, GTK_GHOSTTY_OPTION_AS_ALT_RIGHT);
+  gtk_ghostty_terminal_set_backspace_binding (terminal, GTK_GHOSTTY_ERASE_ASCII_DELETE);
+  g_assert_cmpint (gtk_ghostty_terminal_get_backspace_binding (terminal), ==, GTK_GHOSTTY_ERASE_ASCII_DELETE);
   gtk_ghostty_terminal_reset (terminal);
+  g_assert_true (gtk_ghostty_get_major_version () > GTK_GHOSTTY_MAJOR_VERSION
+                 || gtk_ghostty_get_minor_version () >= GTK_GHOSTTY_MINOR_VERSION);
 
   /* A program, from start to end */
   pty = gtk_ghostty_pty_spawn (program, NULL, NULL, 60, 10, &error);
@@ -133,7 +137,7 @@ main (void)
   gtk_ghostty_pty_attach (pty, terminal);
   g_assert_cmpint (gtk_ghostty_pty_get_pid (pty), >, 0);
   g_assert_true (gtk_ghostty_pty_is_running (pty));
-  gtk_ghostty_pty_write_data (pty, (const guint8 *) "abc\n", 4);
+  g_assert_true (gtk_ghostty_pty_write_data (pty, (const guint8 *) "abc\n", 4));
   deadline = g_get_monotonic_time () + 10 * G_USEC_PER_SEC;
   while (seen.exits == 0 && g_get_monotonic_time () < deadline)
     g_main_context_iteration (NULL, FALSE);
@@ -148,6 +152,8 @@ main (void)
   /* Dropping a running one, then the terminal */
   pty = gtk_ghostty_pty_spawn (sleeper, NULL, NULL, 60, 10, &error);
   g_assert_no_error (error);
+  gtk_ghostty_pty_attach (pty, terminal);
+  gtk_ghostty_pty_detach (pty);
   gtk_ghostty_pty_attach (pty, terminal);
   g_object_add_weak_pointer (G_OBJECT (pty), (gpointer *) &pty);
   g_object_unref (pty);
