@@ -1,9 +1,13 @@
 # Building
 
-gtkghostty needs GTK ≥ 4.14, GObject Introspection, Meson ≥ 1.1, a C compiler and libghostty-vt 1.0.
+gtkghostty needs GTK ≥ 4.14, GObject Introspection, Meson ≥ 1.1, a C compiler and libghostty-vt 1.0 or newer.
+To install it without building, see the [README](../README.md#install).
 Every recipe below is run by CI or was checked in a clean container.
 
 ## 1. libghostty-vt
+
+Arch (`libghostty-vt`) and Fedora 46 (`libghostty-vt-devel`) have a package of it: install that and
+continue with step 2, without `PKG_CONFIG_PATH`. Elsewhere:
 
 `packaging/windows/build-libghostty-vt.py` builds libghostty-vt 1.0.0 from the official release
 on Linux, macOS and Windows. It downloads the Zig version the release needs, checks every
@@ -62,9 +66,9 @@ libghostty-vt is a separate library, and programs that use gtkghostty need to fi
 Fedora 46 have a package of it; Debian and Ubuntu do not. There are two ways.
 
 **Built in:** `-Dbuiltin_libghostty_vt=true` makes it part of gtkghostty, and nothing else is needed.
-This is for systems without a package of libghostty-vt and for
-applications that ship their own copy. A fix in libghostty-vt then needs a new build of gtkghostty,
-and the package has to carry libghostty-vt's licence (`share/licenses/libghostty-vt`).
+This is for systems without a package of libghostty-vt, and for applications that ship their own
+copy. A fix in libghostty-vt then needs a new build of gtkghostty, and the package has to carry
+libghostty-vt's licence (`share/licenses/libghostty-vt`).
 
 ```sh
 PKG_CONFIG_PATH=$HOME/.local/opt/ghostty-vt/lib/pkgconfig meson setup _install \

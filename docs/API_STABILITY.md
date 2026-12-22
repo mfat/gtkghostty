@@ -93,8 +93,7 @@ failing check pass.
 
 | | Oldest | Newest |
 |---|---|---|
-| GTK | 4.14 (Ubuntu 24.04, in CI) | what Homebrew has (macOS, in CI) |
-| libghostty-vt | 1.0.0 (in CI) | 1.0.0 |
+| GTK | 4.14 (Ubuntu 24.04) | what Arch, Homebrew and Fedora's development version have |
+| libghostty-vt | 1.0.0 | 1.1.0, as Arch and Fedora 46 package it |
 
-Not checked: a compiled old C program on Windows and macOS (Linux only), and a libghostty-vt
-packaged by a distribution rather than built by this project's script.
+All of them in CI. Not checked: a compiled old C program on Windows and macOS (Linux only).

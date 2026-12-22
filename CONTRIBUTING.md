@@ -29,4 +29,15 @@ The first setting matters: without it the keyboard tests are skipped.
 - Add a line to the top of [CHANGELOG.md](CHANGELOG.md) if users of the library will notice.
 - It must build with GCC, Clang and Visual Studio, so no `g_autoptr` in `src/`.
 
+## Releasing
+
+1. Set the version in `meson.build`, `packaging/arch/PKGBUILD` and
+   `packaging/fedora/gtkghostty.spec`, and date the top of `CHANGELOG.md`. CI fails if they differ.
+2. When CI has passed on that commit, publish a release with the tag `v<version>`. CI attaches the
+   Windows zip, the Debian packages, libghostty-vt and the compatibility reports.
+3. AUR: put the checksum of the tag's source archive in the `PKGBUILD`, and push it with its
+   `.SRCINFO`. COPR: rebuild the package. APT: run the workflow of
+   [sshpilot-ppa](https://github.com/mfat/sshpilot-ppa).
+4. Point `tests/compat/baseline` at the release, and empty `tests/compat/abidiff.ignore`.
+
 Contributions are under the project's licence, LGPL-2.1-or-later.
