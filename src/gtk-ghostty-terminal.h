@@ -42,7 +42,9 @@ GType gtk_ghostty_cursor_shape_get_type (void);
  * @GTK_GHOSTTY_OPTION_AS_ALT_RIGHT: only the right Option is Alt
  *
  * What the macOS Option key means; see
- * gtk_ghostty_terminal_set_option_as_alt().
+ * [method@GtkGhostty.Terminal.set_option_as_alt].
+ *
+ * Since: 0.4.0
  */
 typedef enum
 {
@@ -65,8 +67,10 @@ GType gtk_ghostty_option_as_alt_get_type (void);
  * @GTK_GHOSTTY_ERASE_DELETE_SEQUENCE: the Delete escape sequence (CSI 3 ~)
  *
  * What the Backspace or Delete key sends; see
- * gtk_ghostty_terminal_set_backspace_binding() and
- * gtk_ghostty_terminal_set_delete_binding().
+ * [method@GtkGhostty.Terminal.set_backspace_binding] and
+ * [method@GtkGhostty.Terminal.set_delete_binding].
+ *
+ * Since: 0.10.0
  */
 typedef enum
 {

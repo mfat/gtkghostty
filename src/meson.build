@@ -51,7 +51,7 @@ gtkghostty_dep = declare_dependency(
 )
 
 if get_option('introspection')
-  gnome.generate_gir(libgtkghostty,
+  gir = gnome.generate_gir(libgtkghostty,
     sources: public_headers + files('gtk-ghostty-terminal.c', 'gtk-ghostty-pty.c', 'gtk-ghostty-version.c'),
     namespace: 'GtkGhostty',
     nsversion: api_version,

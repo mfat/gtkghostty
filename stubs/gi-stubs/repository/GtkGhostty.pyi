@@ -7,9 +7,9 @@ from gi.repository import Gio, GLib, GObject, Gdk, Gtk, Pango
 MAJOR_VERSION: int
 MICRO_VERSION: int
 MINOR_VERSION: int
-def get_major_version() -> int: ...
-def get_micro_version() -> int: ...
-def get_minor_version() -> int: ...
+def get_major_version() -> int: """For `GTK_GHOSTTY_MAJOR_VERSION` of the library in use, which may be newer than the headers a program was compiled with."""
+def get_micro_version() -> int: """For `GTK_GHOSTTY_MICRO_VERSION` of the library in use."""
+def get_minor_version() -> int: """For `GTK_GHOSTTY_MINOR_VERSION` of the library in use."""
 
 class CursorShape(GObject.GEnum):
     BLOCK = 0
@@ -29,17 +29,18 @@ class OptionAsAlt(GObject.GEnum):
     RIGHT = 3
 
 class Pty(GObject.Object):
+    """A program on a pseudo terminal, for a [class@GtkGhostty.Terminal]."""
     def __init__(self, **properties: typing.Any) -> None: ...
     @staticmethod
-    def open(columns: int, rows: int) -> typing.Tuple[Pty, int]: """A pseudo terminal for a program the caller starts some other way: for example on the host, from a Flatpak sandbox (Flatpak's HostCommand, with peer_fd as the program's standard input, output and error). Raises GLib.Error on failure."""
+    def open(columns: int, rows: int) -> typing.Tuple[Pty, int]: """A pseudo terminal for a program the caller starts some other way: for example on the host, from a Flatpak sandbox (Flatpak's HostCommand, with `peer_fd` as the program's standard input, output and error). Raises GLib.Error on failure."""
     @staticmethod
-    def spawn(argv: typing.Sequence[str], envp: typing.Optional[typing.Sequence[str]], cwd: typing.Optional[str], columns: int, rows: int) -> Pty: """Starts argv on a new pseudo terminal. Connect the Pty 'output' signal and the Pty 'exited' signal, or call attach(). Raises GLib.Error on failure."""
-    def attach(self, terminal: Terminal) -> None: """Feeds the program's output to terminal and writes the terminal's input and replies back; resizes follow the terminal. Input typed or pasted while the program leaves 16 MiB unread is ignored (see write_data()). On Windows the terminal is also set to the legacy keyboard and to keep its history on resize, as ConPTY needs."""
+    def spawn(argv: typing.Sequence[str], envp: typing.Optional[typing.Sequence[str]], cwd: typing.Optional[str], columns: int, rows: int) -> Pty: """Starts `argv` on a new pseudo terminal. Connect the Pty 'output' signal and the Pty 'exited' signal, or call attach(). Raises GLib.Error on failure."""
+    def attach(self, terminal: Terminal) -> None: """Feeds the program's output to `terminal` and writes the terminal's input and replies back; resizes follow the terminal. Input typed or pasted while the program leaves 16 MiB unread is ignored (see write_data()). On Windows the terminal is also set to the legacy keyboard and to keep its history on resize, as ConPTY needs."""
     def child_exited(self, status: int) -> None: """The program the caller started on the terminal side has exited. the Pty 'exited' signal is emitted after the output still buffered."""
     def detach(self) -> None: """Undoes attach(): the terminal keeps what it shows and its settings, but gets no more output, and its input no longer reaches the program. The program runs on, and the Pty 'output' signal is still emitted: output that arrives while no terminal is attached is not kept for the next one. Does nothing when no terminal is attached."""
     def get_foreground_pid(self) -> int: """The process group in the foreground of the pseudo terminal: the program's own (get_pid(), since it leads its session) while it waits at a prompt, another while a shell runs a job. Applications compare the two to ask before closing a terminal that is busy."""
-    def get_pid(self) -> int: ...
-    def is_running(self) -> bool: ...
+    def get_pid(self) -> int: """The process id of the program."""
+    def is_running(self) -> bool: """Whether the program is still running, or has output left to show."""
     def resize(self, columns: int, rows: int) -> None: """Tells the program the terminal's new size (SIGWINCH on POSIX, a ConPTY resize on Windows). attach() does this for you."""
     def set_pid(self, pid: int) -> None: """For get_pid() and terminate(). Only for a process in this process's pid namespace (a Flatpak host command's is not: signal that one through Flatpak instead)."""
     def terminate(self) -> None: """Ends the program (SIGHUP to its process group on POSIX, as when a terminal window closes; TerminateProcess and closing the console on Windows). the Pty 'exited' signal follows."""
@@ -55,6 +56,7 @@ class Pty(GObject.Object):
     def connect(self, detailed_signal: str, handler: typing.Callable[..., typing.Any], *args: typing.Any) -> int: ...
 
 class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, Gtk.Scrollable):
+    """A terminal: it shows the output it is given and reports what the user types."""
     class Props(Gtk.Widget.Props):
         allow_clipboard_write: bool
         backspace_binding: EraseBinding
@@ -79,50 +81,50 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
     props: Props
     def __init__(self, **properties: typing.Any) -> None: ...
     @classmethod
-    def new(cls) -> Gtk.Widget: ...
+    def new(cls) -> Gtk.Widget: """Creates an empty terminal of 80 columns and 24 rows. Connect the Terminal 'input' signal and the Terminal 'reply' signal to what runs in it, or use attach()."""
     @staticmethod
-    def paste_is_safe(text: str) -> bool: ...
+    def paste_is_safe(text: str) -> bool: """Whether pasting `text` could not run a command by itself. It looks at the text alone; the Terminal 'unsafe-paste' signal also knows whether the program asked for pastes to be marked."""
     def clear(self) -> None: """Erases the screen and the scrollback and puts the cursor at the top left; modes and colours stay. A shell at its prompt can then be asked to draw it again (Ctrl+L), which is up to the caller."""
     def clear_hovered_link(self) -> None: """Removes the underline set_hovered_link() added."""
     def copy_clipboard(self) -> None: """Copies the selection to the clipboard. Bind it to a shortcut of your choice (Ctrl+Shift+C is common); the widget binds none."""
-    def feed(self, data: GLib.Bytes) -> None: ...
+    def feed(self, data: GLib.Bytes) -> None: """Shows output from the program: text and escape sequences, in pieces of any size. A sequence may be split anywhere."""
     def feed_data(self, data: bytes) -> None: """Feeds program output into the terminal. Replies the terminal generates are emitted as the Terminal 'reply' signal after the bytes are processed. While the user drags out a selection the bytes wait, and are processed when the mouse button is let go."""
-    def get_backspace_binding(self) -> EraseBinding: ...
+    def get_backspace_binding(self) -> EraseBinding: """Gets the Terminal 'backspace-binding' property."""
     def get_cell_size(self) -> typing.Tuple[int, int]: """The size of one cell with the current font."""
-    def get_columns(self) -> int: ...
-    def get_context_menu_model(self) -> typing.Optional[Gio.MenuModel]: ...
-    def get_copy_on_select(self) -> bool: ...
+    def get_columns(self) -> int: """The width of the grid in cells. It follows the size GTK gives the widget."""
+    def get_context_menu_model(self) -> typing.Optional[Gio.MenuModel]: """Gets the Terminal 'context-menu-model' property."""
+    def get_copy_on_select(self) -> bool: """Gets the Terminal 'copy-on-select' property."""
     def get_current_directory_uri(self) -> typing.Optional[str]: """The working directory the shell last reported (OSC 7, OSC 9 or iTerm2's OSC 1337 CurrentDir), as it sent it: for OSC 7 a `file://host/path` URI, for the others usually a bare path. Shells report it when configured to, as with VTE's vte.sh."""
-    def get_cursor_shape(self) -> CursorShape: ...
-    def get_delete_binding(self) -> EraseBinding: ...
-    def get_encoding(self) -> typing.Optional[str]: ...
-    def get_font_desc(self) -> Pango.FontDescription: ...
-    def get_font_scale(self) -> float: ...
-    def get_legacy_keyboard(self) -> bool: ...
-    def get_line_at(self, x: float, y: float) -> typing.Tuple[str, int]: """For finding plain-text links: the text of the row under (x, y)."""
-    def get_option_as_alt(self) -> OptionAsAlt: ...
-    def get_pull_history_on_grow(self) -> bool: ...
-    def get_right_click_paste(self) -> bool: ...
-    def get_rows(self) -> int: ...
-    def get_scroll_on_keystroke(self) -> bool: ...
-    def get_scroll_on_output(self) -> bool: ...
+    def get_cursor_shape(self) -> CursorShape: """The default shape set with set_cursor_shape(), not what a program changed it to."""
+    def get_delete_binding(self) -> EraseBinding: """Gets the Terminal 'delete-binding' property."""
+    def get_encoding(self) -> typing.Optional[str]: """Gets the Terminal 'encoding' property."""
+    def get_font_desc(self) -> Pango.FontDescription: """The font set with set_font_desc(), before zooming."""
+    def get_font_scale(self) -> float: """The zoom factor set with set_font_scale()."""
+    def get_legacy_keyboard(self) -> bool: """Gets the Terminal 'legacy-keyboard' property."""
+    def get_line_at(self, x: float, y: float) -> typing.Tuple[str, int]: """For finding plain-text links: the text of the row under (`x`, `y`)."""
+    def get_option_as_alt(self) -> OptionAsAlt: """Gets the Terminal 'option-as-alt' property."""
+    def get_pull_history_on_grow(self) -> bool: """Gets the Terminal 'pull-history-on-grow' property."""
+    def get_right_click_paste(self) -> bool: """Gets the Terminal 'right-click-paste' property."""
+    def get_rows(self) -> int: """The height of the grid in cells. It follows the size GTK gives the widget."""
+    def get_scroll_on_keystroke(self) -> bool: """Gets the Terminal 'scroll-on-keystroke' property."""
+    def get_scroll_on_output(self) -> bool: """Gets the Terminal 'scroll-on-output' property."""
     def get_selected_html(self) -> typing.Optional[str]: """The selection as HTML that keeps its colours and styles (what copy_clipboard() offers besides plain text)."""
-    def get_selected_text(self) -> typing.Optional[str]: ...
-    def get_text(self) -> str: ...
+    def get_selected_text(self) -> typing.Optional[str]: """What copy_clipboard() would copy, with lines the terminal wrapped joined again."""
+    def get_text(self) -> str: """Everything in the terminal as plain text, history included. A line the terminal wrapped is one line per row."""
     def get_title(self) -> typing.Optional[str]: """The window title the program set (OSC 0 or 2)."""
-    def get_wheel_scroll_lines(self) -> int: ...
-    def has_selection(self) -> bool: ...
-    def hyperlink_at(self, x: float, y: float) -> typing.Optional[str]: ...
-    def hyperlink_extent_at(self, x: float, y: float) -> typing.Tuple[bool, int, int]: """Where the OSC 8 link under (x, y) begins and ends on its row: the neighbouring cells that carry the same URI."""
+    def get_wheel_scroll_lines(self) -> int: """Gets the Terminal 'wheel-scroll-lines' property."""
+    def has_selection(self) -> bool: """Whether text is selected, for example to enable a Copy action."""
+    def hyperlink_at(self, x: float, y: float) -> typing.Optional[str]: """The link a program attached to the text (OSC 8) at a position, for example to open it on a click. For links that are only text, see get_line_at()."""
+    def hyperlink_extent_at(self, x: float, y: float) -> typing.Tuple[bool, int, int]: """Where the OSC 8 link under (`x`, `y`) begins and ends on its row: the neighbouring cells that carry the same URI."""
     def paste_clipboard(self) -> None: """Reads the clipboard and pastes it as paste_text() does. For text that could run commands by itself, the Terminal 'unsafe-paste' signal is emitted first."""
-    def paste_text(self, text: str) -> None: """Emits text as input, with control bytes replaced and framed for bracketed paste when the program asked for it. Whether to confirm an unsafe paste first (see paste_is_safe()) is up to the caller."""
+    def paste_text(self, text: str) -> None: """Emits `text` as input, with control bytes replaced and framed for bracketed paste when the program asked for it. Whether to confirm an unsafe paste first (see paste_is_safe()) is up to the caller."""
     def popup_context_menu(self) -> bool: """Opens the context menu at the cursor, for the keyboard (Menu, Shift+F10)."""
     def reset(self) -> None: """Resets the terminal in full, as a program's RIS would and more: modes, colours, the screen and the scrollback. For a terminal left in a bad state; the program running in it is not told."""
-    def scroll_lines(self, lines: int) -> None: ...
+    def scroll_lines(self, lines: int) -> None: """Scrolls the view through the history, as the mouse wheel does."""
     def scroll_to_bottom(self) -> None: """Scrolls the view back to the newest output (the program's screen)."""
     def scroll_to_prompt(self, prompts: int) -> None: """Scrolls the view to an earlier (or later) shell prompt. Needs the shell to mark its prompts (OSC 133, shell integration); without marks nothing moves."""
     def search_find(self, backwards: bool) -> bool: """Finds the next hit after (or before) the previous one, wrapping around, selects it and scrolls it into view."""
-    def search_set_pattern(self, pattern: typing.Optional[str], regex: bool, case_sensitive: bool) -> bool: ...
+    def search_set_pattern(self, pattern: typing.Optional[str], regex: bool, case_sensitive: bool) -> bool: """Starts a search; search_find() then goes from hit to hit."""
     def select_all(self) -> None: """Selects the whole screen, history included."""
     def set_backspace_binding(self, binding: EraseBinding) -> None: """Sets the Terminal 'backspace-binding' property."""
     def set_colors(self, foreground: typing.Optional[Gdk.RGBA], background: typing.Optional[Gdk.RGBA], cursor: typing.Optional[Gdk.RGBA], palette: typing.Optional[typing.Sequence[Gdk.RGBA]]) -> None: """Sets the theme. These are defaults: programs can still change colours with OSC sequences, as in other terminals."""
@@ -133,18 +135,18 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.Buildable, Gtk.ConstraintTarget, 
     def set_delete_binding(self, binding: EraseBinding) -> None: """Sets the Terminal 'delete-binding' property."""
     def set_encoding(self, encoding: typing.Optional[str]) -> bool: """For programs and hosts that do not use UTF-8. Encodings that keep ASCII as it is work; UTF-16 and other non-ASCII-compatible ones do not. "Shift_JIS" means Windows' CP932, which keeps the backslash."""
     def set_font_desc(self, font_desc: typing.Optional[Pango.FontDescription]) -> None: """Sets the font. A description without a size gets 11 points. The grid is recomputed, so the Terminal 'size-changed' signal follows once allocated."""
-    def set_font_scale(self, scale: float) -> None: ...
-    def set_grid_size(self, columns: int, rows: int) -> None: """Resizes the terminal grid, and makes columns by rows its natural size, so a window that has not been given a size opens fitting it (as vte_terminal_set_size() does). Once shown, an allocated widget sets its grid from the allocation."""
+    def set_font_scale(self, scale: float) -> None: """Zooms the text without changing the font set with set_font_desc()."""
+    def set_grid_size(self, columns: int, rows: int) -> None: """Resizes the terminal grid, and makes `columns` by `rows` its natural size, so a window that has not been given a size opens fitting it (as vte_terminal_set_size() does). Once shown, an allocated widget sets its grid from the allocation."""
     def set_hovered_link(self, y: float, start_column: int, end_column: int) -> None: """Underlines a link the pointer is over, as VTE does for its matches and OSC 8 links. Applications find plain-text links themselves (see get_line_at()) and OSC 8 ones with hyperlink_extent_at(). The underline stays with its text when the view scrolls; a resize removes it. Call clear_hovered_link() when the pointer leaves it."""
     def set_legacy_keyboard(self, legacy: bool) -> None: """Set this when the byte stream goes through Windows ConPTY: it forwards a program's kitty keyboard request but cannot parse kitty-encoded keys."""
-    def set_option_as_alt(self, option_as_alt: OptionAsAlt) -> None: """With %GTK_GHOSTTY_OPTION_AS_ALT_NEVER (the default, as in Terminal.app) Option types the character the keyboard layout gives it ("|" on Option+Shift+L with a French layout, "@" on Option+G with a German one). With %GTK_GHOSTTY_OPTION_AS_ALT_ALWAYS it acts as Alt (Meta) for shells and editors: Option+B sends ESC b. LEFT and RIGHT make only that Option key Alt and leave the other for characters. Only macOS has an Option key; elsewhere this has no effect."""
+    def set_option_as_alt(self, option_as_alt: OptionAsAlt) -> None: """With `GTK_GHOSTTY_OPTION_AS_ALT_NEVER` (the default, as in Terminal.app) Option types the character the keyboard layout gives it ("|" on Option+Shift+L with a French layout, "@" on Option+G with a German one). With `GTK_GHOSTTY_OPTION_AS_ALT_ALWAYS` it acts as Alt (Meta) for shells and editors: Option+B sends ESC b. LEFT and RIGHT make only that Option key Alt and leave the other for characters. Only macOS has an Option key; elsewhere this has no effect."""
     def set_padding(self, x: int, y: int) -> None: """Sets the Terminal 'padding-x' property and the Terminal 'padding-y' property."""
     def set_pull_history_on_grow(self, pull: bool) -> None: """Turn this off when the program side keeps its own screen without scrollback and repaints it after a resize (Windows ConPTY)."""
     def set_right_click_paste(self, value: bool) -> None: """Sets the Terminal 'right-click-paste' property."""
     def set_scroll_on_keystroke(self, value: bool) -> None: """Sets the Terminal 'scroll-on-keystroke' property."""
     def set_scroll_on_output(self, value: bool) -> None: """Sets the Terminal 'scroll-on-output' property."""
-    def set_scrollback_lines(self, lines: int) -> None: ...
-    def set_wheel_scroll_lines(self, lines: int) -> None: ...
+    def set_scrollback_lines(self, lines: int) -> None: """Sets how much history is kept; 0 keeps none."""
+    def set_wheel_scroll_lines(self, lines: int) -> None: """Sets the Terminal 'wheel-scroll-lines' property."""
     def unselect_all(self) -> None: """Clears the selection."""
     @typing.overload
     def connect(self, detailed_signal: typing.Literal["bell"], handler: typing.Callable[[Terminal], typing.Any], *args: typing.Any) -> int: ...

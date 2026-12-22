@@ -178,6 +178,15 @@ struct _GtkGhosttyPty
 #endif
 };
 
+/**
+ * GtkGhosttyPty:
+ *
+ * A program on a pseudo terminal, for a [class@GtkGhostty.Terminal].
+ *
+ * Start it with [func@GtkGhostty.Pty.spawn] and show it with
+ * [method@GtkGhostty.Pty.attach]. Keep a reference for as long as it should
+ * run: dropping the last one ends the program.
+ */
 G_DEFINE_FINAL_TYPE (GtkGhosttyPty, gtk_ghostty_pty, G_TYPE_OBJECT)
 
 #ifndef G_OS_WIN32
@@ -1068,17 +1077,17 @@ win_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * const
  * gtk_ghostty_pty_spawn:
  * @argv: (array zero-terminated=1): the program and its arguments; on POSIX
  *   argv[0] is looked up on PATH, on Windows as CreateProcess does
- * @envp: (array zero-terminated=1) (nullable): the environment, or %NULL to
+ * @envp: (array zero-terminated=1) (nullable): the environment, or `NULL` to
  *   inherit this process's
- * @cwd: (type filename) (nullable): working directory, or %NULL
+ * @cwd: (type filename) (nullable): working directory, or `NULL`
  * @columns: initial columns
  * @rows: initial rows
  * @error: return location for an error
  *
- * Starts @argv on a new pseudo terminal. Connect #GtkGhosttyPty::output and
- * #GtkGhosttyPty::exited, or call gtk_ghostty_pty_attach().
+ * Starts `argv` on a new pseudo terminal. Connect [signal@GtkGhostty.Pty::output] and
+ * [signal@GtkGhostty.Pty::exited], or call [method@GtkGhostty.Pty.attach].
  *
- * Returns: (transfer full): the running program, or %NULL with @error set
+ * Returns: (transfer full): the running program, or `NULL` with `error` set
  */
 GtkGhosttyPty *
 gtk_ghostty_pty_spawn (const char * const *argv, const char * const *envp, const char *cwd,
@@ -1115,19 +1124,21 @@ gtk_ghostty_pty_spawn (const char * const *argv, const char * const *envp, const
  *
  * A pseudo terminal for a program the caller starts some other way: for
  * example on the host, from a Flatpak sandbox (Flatpak's HostCommand, with
- * @peer_fd as the program's standard input, output and error).
+ * `peer_fd` as the program's standard input, output and error).
  *
- * The caller owns @peer_fd and closes it once the program has it. It tells
- * the pty the program's process id with gtk_ghostty_pty_set_pid() (or not,
+ * The caller owns `peer_fd` and closes it once the program has it. It tells
+ * the pty the program's process id with [method@GtkGhostty.Pty.set_pid] (or not,
  * when it is not ours to signal) and, when the program has exited,
- * gtk_ghostty_pty_child_exited(): #GtkGhosttyPty::exited follows, after the
- * last output. gtk_ghostty_pty_terminate() only signals a pid that was set;
+ * [method@GtkGhostty.Pty.child_exited]: [signal@GtkGhostty.Pty::exited] follows, after the
+ * last output. [method@GtkGhostty.Pty.terminate] only signals a pid that was set;
  * dropping the last reference closes the pseudo terminal, which hangs up
  * on the program.
  *
  * Not available on Windows.
  *
- * Returns: (transfer full): the pty, or %NULL with @error set
+ * Returns: (transfer full): the pty, or `NULL` with `error` set
+ *
+ * Since: 0.7.0
  */
 GtkGhosttyPty *
 gtk_ghostty_pty_open (guint columns, guint rows, int *peer_fd, GError **error)
@@ -1155,12 +1166,14 @@ gtk_ghostty_pty_open (guint columns, guint rows, int *peer_fd, GError **error)
 
 /**
  * gtk_ghostty_pty_set_pid:
- * @self: a pty from gtk_ghostty_pty_open()
+ * @self: a pty from [func@GtkGhostty.Pty.open]
  * @pid: the process id of the program on its terminal side
  *
- * For gtk_ghostty_pty_get_pid() and gtk_ghostty_pty_terminate(). Only for
+ * For [method@GtkGhostty.Pty.get_pid] and [method@GtkGhostty.Pty.terminate]. Only for
  * a process in this process's pid namespace (a Flatpak host command's is
  * not: signal that one through Flatpak instead).
+ *
+ * Since: 0.7.0
  */
 void
 gtk_ghostty_pty_set_pid (GtkGhosttyPty *self, int pid)
@@ -1171,11 +1184,13 @@ gtk_ghostty_pty_set_pid (GtkGhosttyPty *self, int pid)
 
 /**
  * gtk_ghostty_pty_child_exited:
- * @self: a pty from gtk_ghostty_pty_open()
+ * @self: a pty from [func@GtkGhostty.Pty.open]
  * @status: the program's exit code (128 + signal number when killed)
  *
  * The program the caller started on the terminal side has exited.
- * #GtkGhosttyPty::exited is emitted after the output still buffered.
+ * [signal@GtkGhostty.Pty::exited] is emitted after the output still buffered.
+ *
+ * Since: 0.7.0
  */
 void
 gtk_ghostty_pty_child_exited (GtkGhosttyPty *self, int status)
@@ -1204,10 +1219,10 @@ gtk_ghostty_pty_child_exited (GtkGhosttyPty *self, int status)
  *
  * Never blocks: what the program does not take yet is queued, in order.
  * While 16 MiB or more is waiting nothing is added: the write is refused as
- * a whole, and #GtkGhosttyPty::writable says when to try again. A write that
+ * a whole, and [signal@GtkGhostty.Pty::writable] says when to try again. A write that
  * starts below that is taken whole, whatever its size.
  *
- * Returns: %FALSE when nothing was taken: too much input is waiting, or the
+ * Returns: `FALSE` when nothing was taken: too much input is waiting, or the
  *   program is gone
  */
 gboolean
@@ -1242,9 +1257,9 @@ gtk_ghostty_pty_write_data (GtkGhosttyPty *self, const guint8 *data, gsize lengt
  * @self: the pty
  * @data: bytes for the program
  *
- * As gtk_ghostty_pty_write_data().
+ * As [method@GtkGhostty.Pty.write_data].
  *
- * Returns: %FALSE when nothing was taken: too much input is waiting, or the
+ * Returns: `FALSE` when nothing was taken: too much input is waiting, or the
  *   program is gone
  */
 gboolean
@@ -1264,7 +1279,7 @@ gtk_ghostty_pty_write (GtkGhosttyPty *self, GBytes *data)
  * @rows: rows
  *
  * Tells the program the terminal's new size (SIGWINCH on POSIX, a
- * ConPTY resize on Windows). gtk_ghostty_pty_attach() does this for you.
+ * ConPTY resize on Windows). [method@GtkGhostty.Pty.attach] does this for you.
  */
 void
 gtk_ghostty_pty_resize (GtkGhosttyPty *self, guint columns, guint rows)
@@ -1289,7 +1304,7 @@ gtk_ghostty_pty_resize (GtkGhosttyPty *self, guint columns, guint rows)
  *
  * Ends the program (SIGHUP to its process group on POSIX, as when a
  * terminal window closes; TerminateProcess and closing the console on
- * Windows). #GtkGhosttyPty::exited follows.
+ * Windows). [signal@GtkGhostty.Pty::exited] follows.
  */
 void
 gtk_ghostty_pty_terminate (GtkGhosttyPty *self)
@@ -1310,6 +1325,8 @@ gtk_ghostty_pty_terminate (GtkGhosttyPty *self)
  * gtk_ghostty_pty_get_pid:
  * @self: the pty
  *
+ * The process id of the program.
+ *
  * Returns: the program's process id
  */
 int
@@ -1324,7 +1341,7 @@ gtk_ghostty_pty_get_pid (GtkGhosttyPty *self)
  * @self: the pty
  *
  * The process group in the foreground of the pseudo terminal: the program's
- * own (gtk_ghostty_pty_get_pid(), since it leads its session) while it waits
+ * own ([method@GtkGhostty.Pty.get_pid], since it leads its session) while it waits
  * at a prompt, another while a shell runs a job. Applications compare the
  * two to ask before closing a terminal that is busy.
  *
@@ -1332,6 +1349,8 @@ gtk_ghostty_pty_get_pid (GtkGhosttyPty *self)
  * program has exited, the result is -1.
  *
  * Returns: the foreground process group id, or -1 when unknown
+ *
+ * Since: 0.6.0
  */
 int
 gtk_ghostty_pty_get_foreground_pid (GtkGhosttyPty *self)
@@ -1351,7 +1370,9 @@ gtk_ghostty_pty_get_foreground_pid (GtkGhosttyPty *self)
  * gtk_ghostty_pty_is_running:
  * @self: the pty
  *
- * Returns: %FALSE once #GtkGhosttyPty::exited was emitted
+ * Whether the program is still running, or has output left to show.
+ *
+ * Returns: `FALSE` once [signal@GtkGhostty.Pty::exited] was emitted
  */
 gboolean
 gtk_ghostty_pty_is_running (GtkGhosttyPty *self)
@@ -1389,16 +1410,16 @@ on_pty_output (GtkGhosttyPty *self, GBytes *data, GtkGhosttyTerminal *terminal)
  * @self: the pty
  * @terminal: the terminal to show it in
  *
- * Feeds the program's output to @terminal and writes the terminal's input
+ * Feeds the program's output to `terminal` and writes the terminal's input
  * and replies back; resizes follow the terminal. Input typed or pasted while
  * the program leaves 16 MiB unread is ignored (see
- * gtk_ghostty_pty_write_data()). On Windows the terminal is
+ * [method@GtkGhostty.Pty.write_data]). On Windows the terminal is
  * also set to the legacy keyboard and to keep its history on resize, as
  * ConPTY needs.
  *
  * A pty has one terminal at a time: attaching the one it already has does
  * nothing, and attaching another detaches the first (see
- * gtk_ghostty_pty_detach()). The connections also end when either object is
+ * [method@GtkGhostty.Pty.detach]). The connections also end when either object is
  * disposed of.
  */
 void
@@ -1428,11 +1449,13 @@ gtk_ghostty_pty_attach (GtkGhosttyPty *self, GtkGhosttyTerminal *terminal)
  * gtk_ghostty_pty_detach:
  * @self: the pty
  *
- * Undoes gtk_ghostty_pty_attach(): the terminal keeps what it shows and its
+ * Undoes [method@GtkGhostty.Pty.attach]: the terminal keeps what it shows and its
  * settings, but gets no more output, and its input no longer reaches the
- * program. The program runs on, and #GtkGhosttyPty::output is still emitted:
+ * program. The program runs on, and [signal@GtkGhostty.Pty::output] is still emitted:
  * output that arrives while no terminal is attached is not kept for the next
  * one. Does nothing when no terminal is attached.
+ *
+ * Since: 0.10.0
  */
 void
 gtk_ghostty_pty_detach (GtkGhosttyPty *self)
@@ -1498,8 +1521,8 @@ gtk_ghostty_pty_class_init (GtkGhosttyPtyClass *klass)
    * @self: the pty
    * @data: what the program wrote
    *
-   * Output from the program, for gtk_ghostty_terminal_feed().
-   * gtk_ghostty_pty_attach() connects it for you.
+   * Output from the program, for [method@GtkGhostty.Terminal.feed].
+   * [method@GtkGhostty.Pty.attach] connects it for you.
    */
   signals[SIGNAL_OUTPUT] = g_signal_new ("output", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
                                          0, NULL, NULL, NULL, G_TYPE_NONE, 1, G_TYPE_BYTES);
@@ -1508,7 +1531,7 @@ gtk_ghostty_pty_class_init (GtkGhosttyPtyClass *klass)
    * @self: the pty
    * @status: exit code (128 + signal number when killed by a signal on POSIX)
    *
-   * Emitted once, after the last #GtkGhosttyPty::output.
+   * Emitted once, after the last [signal@GtkGhostty.Pty::output].
    */
   signals[SIGNAL_EXITED] = g_signal_new ("exited", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
                                          0, NULL, NULL, NULL, G_TYPE_NONE, 1, G_TYPE_INT);
@@ -1516,8 +1539,10 @@ gtk_ghostty_pty_class_init (GtkGhosttyPtyClass *klass)
    * GtkGhosttyPty::writable:
    * @self: the pty
    *
-   * After gtk_ghostty_pty_write_data() refused a write because too much
+   * After [method@GtkGhostty.Pty.write_data] refused a write because too much
    * input was waiting: the program has read enough of it to take more.
+   *
+   * Since: 0.10.0
    */
   signals[SIGNAL_WRITABLE] = g_signal_new ("writable", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
                                            0, NULL, NULL, NULL, G_TYPE_NONE, 0);

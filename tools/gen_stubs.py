@@ -107,18 +107,16 @@ def callable_parts(fn, local: str):
 
 
 def doc_of(node) -> str:
-    """The first paragraph of the doc comment, gtk-doc markup made Python."""
+    """The first paragraph of the doc comment, gi-docgen markup made Python."""
     doc = node.find("c:doc", NS)
     if doc is None or not (doc.text or "").strip():
         return ""
     text = doc.text.strip().split("\n\n")[0].replace("\n", " ")
-    text = re.sub(r"%NULL\b", "None", text)
-    text = re.sub(r"%TRUE\b", "True", text)
-    text = re.sub(r"%FALSE\b", "False", text)
-    text = re.sub(r"#GtkGhostty(\w+)::([\w-]+)", r"the \1 '\2' signal", text)
-    text = re.sub(r"#GtkGhostty(\w+):([\w-]+)", r"the \1 '\2' property", text)
-    text = re.sub(r"gtk_ghostty_(terminal|pty)_(\w+)\(\)", r"\2()", text)
-    text = re.sub(r"@(\w+)", r"\1", text)
+    for name, value in (("NULL", "None"), ("TRUE", "True"), ("FALSE", "False")):
+        text = text.replace(f"`{name}`", value)
+    text = re.sub(r"\[signal@GtkGhostty\.(\w+)::([\w-]+)\]", r"the \1 '\2' signal", text)
+    text = re.sub(r"\[property@GtkGhostty\.(\w+):([\w-]+)\]", r"the \1 '\2' property", text)
+    text = re.sub(r"\[(?:method|ctor|func)@GtkGhostty\.\w+\.(\w+)\]", r"\1()", text)
     return text.replace('"""', "'''").replace("\\", "\\\\")
 
 
