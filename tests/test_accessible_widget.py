@@ -71,61 +71,59 @@ def terminal():
     term = GtkGhostty.Terminal()
     window = Gtk.Window(child=term, default_width=500, default_height=200)
     window.present()
-    wait(0.3)
+    # The size it is given on its first frame changes the rows and columns.
+    becomes(lambda: term.get_mapped() and term.get_width() > 0, True)
     yield term
     window.destroy()
 
 
-def wait(seconds=0.15):
-    """Long enough for the text to be brought up to date."""
+def becomes(value, expected, seconds=10):
+    """The text is brought up to date a moment after a change."""
     deadline = GLib.get_monotonic_time() + int(seconds * 1e6)
-    while GLib.get_monotonic_time() < deadline:
+    while value() != expected and GLib.get_monotonic_time() < deadline:
         GLib.MainContext.default().iteration(False)
+    assert value() == expected
+    return True
 
 
 def test_text_and_caret_follow_the_terminal(terminal):
     reader = Reader(terminal)
     terminal.feed_data(b"hello world\r\n$ ")
-    wait()
-    assert reader.text() == "hello world\n$ "
+    assert becomes(reader.text, "hello world\n$ ")
     assert reader.caret() == 14
     terminal.feed_data(b"ls\x1b[D")
-    wait()
-    assert reader.text() == "hello world\n$ ls" and reader.caret() == 15
+    assert becomes(reader.text, "hello world\n$ ls") and reader.caret() == 15
     terminal.clear()
-    wait()
-    assert reader.text() == "" and reader.caret() == 0
+    assert becomes(reader.text, "") and reader.caret() == 0
 
 
 def test_a_line_the_terminal_wrapped_is_whole(terminal):
     long = "word " * (terminal.get_columns() // 5 + 3)
     terminal.feed_data(long.encode() + b"\r\nnext")
-    wait()
-    assert Reader(terminal).text() == long.rstrip() + "\nnext"
+    assert becomes(Reader(terminal).text, long.rstrip() + "\nnext")
 
 
 def test_the_text_is_what_is_in_view(terminal):
     rows = terminal.get_rows()
     terminal.feed_data("\r\n".join(f"line {n}" for n in range(rows * 3)).encode())
-    wait()
     reader = Reader(terminal)
-    assert reader.text().splitlines() == [f"line {n}" for n in range(rows * 2, rows * 3)]
+    assert becomes(lambda: reader.text().splitlines(), [f"line {n}" for n in range(rows * 2, rows * 3)])
     assert reader.caret() == len(reader.text())
     terminal.scroll_lines(-rows)
-    wait()
-    assert reader.text().splitlines() == [f"line {n}" for n in range(rows, rows * 2)]
+    assert becomes(lambda: reader.text().splitlines(), [f"line {n}" for n in range(rows, rows * 2)])
 
 
 def test_the_selection_in_view(terminal):
     reader = Reader(terminal)
     terminal.feed_data(b"one two three")
-    wait()
+    assert becomes(reader.text, "one two three")
     assert reader.selection() is None
     terminal.search_set_pattern("two", False, True)
     assert terminal.search_find(False)
     start, end = reader.selection()
     assert reader.text(start, end) == "two"
-    terminal.feed_data("\r\n".join(f"line {n}" for n in range(terminal.get_rows() * 2)).encode())
+    rows = terminal.get_rows()
+    terminal.feed_data(("\r\n" * rows + "\r\n".join(f"line {n}" for n in range(rows))).encode())
+    assert becomes(lambda: reader.text().splitlines(), [f"line {n}" for n in range(rows)])
     terminal.select_all()  # more than is in view
-    wait()
     assert reader.selection() == (0, len(reader.text()))
