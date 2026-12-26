@@ -8,6 +8,10 @@ The names below are those of the C API; other languages use their own spelling.
 
 - **Touchpad speed:** `touchpad-scroll-speed` sets how far a touchpad scrolls (default 1, as far as the finger moves), apart from the mouse wheel's `wheel-scroll-lines`.
 
+### Fixed
+
+- **macOS:** Command with a letter that is no shortcut types nothing, and programs that ask for it (the kitty protocol) are told of Command.
+
 ### Changed
 
 - **Context menu:** submenus open beside the menu, as in Ghostty, instead of taking its place.
