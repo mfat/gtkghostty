@@ -480,6 +480,19 @@ def test_endless_output_leaves_time_to_draw():
 
 
 @pytest.mark.skipif(WINDOWS, reason="the POSIX reader")
+def test_endless_drawing_leaves_time_to_read():
+    outputs = []
+    term, pty, _exits = attached(FLOOD)
+    pty.connect("output", lambda _p, data: outputs.append(data.get_size()))
+    drawing = GLib.idle_add(lambda: True, priority=Gdk.PRIORITY_REDRAW)
+    try:
+        assert pump_until(lambda: len(outputs) > 200, 5), f"{len(outputs)} reads"
+    finally:
+        GLib.source_remove(drawing)
+        pty.terminate()
+
+
+@pytest.mark.skipif(WINDOWS, reason="the POSIX reader")
 def test_a_shell_that_exits_beside_endless_output_is_reported(tmp_path):
     # What a job left behind prints is not waited for.
     pid = tmp_path / "pid"

@@ -56,12 +56,14 @@ extern char **environ;
 #define INPUT_LIMIT (16 * 1024 * 1024)
 /* The most written before the main loop gets a turn (POSIX). */
 #define FLUSH_MAX (1024 * 1024)
-/* Output is read after input and drawing had their turn (POSIX): a program
- * that prints without a pause would keep the window from being drawn. */
-#define READ_PRIORITY (GDK_PRIORITY_REDRAW + 10)
-/* How long to read before the main loop gets a turn. More than one read:
- * macOS hands out 1 KiB at a time. */
+/* Output is read as it comes, until reading took this long; then drawing has
+ * its turn first (POSIX). Else a program that prints without a pause would
+ * keep the window from being drawn. */
 #define READ_TURN_US (8 * 1000)
+#define YIELD_PRIORITY (GDK_PRIORITY_REDRAW + 10)
+/* The longest output waits for drawing: a window that is always being drawn
+ * must not keep it out. */
+#define YIELD_MAX_MS 50
 /* The most read once the program has ended: more than the kernel holds back,
  * and an end to it when a job left behind goes on printing. */
 #define LAST_OUTPUT_MAX (256 * 1024)
@@ -181,6 +183,8 @@ struct _GtkGhosttyPty
 #else
   int master;
   guint read_source;
+  guint yield_source;      /* reading waits for drawing until then, at most */
+  gint64 read_time;        /* spent reading since drawing last had its turn */
   guint write_source;
   guint child_source;
   InputQueue input;
@@ -232,6 +236,7 @@ static void
 posix_close_master (GtkGhosttyPty *self)
 {
   g_clear_handle_id (&self->read_source, g_source_remove);
+  g_clear_handle_id (&self->yield_source, g_source_remove);
   g_clear_handle_id (&self->write_source, g_source_remove);
   if (self->master >= 0)
     {
@@ -288,11 +293,43 @@ posix_finish (GtkGhosttyPty *self)
   g_object_unref (self);
 }
 
+static void
+set_read_priority (GtkGhosttyPty *self, int priority)
+{
+  GSource *source = self->read_source != 0 ? g_main_context_find_source_by_id (NULL, self->read_source) : NULL;
+  if (source != NULL)
+    g_source_set_priority (source, priority);
+}
+
+static gboolean
+on_yield_over (gpointer data)
+{
+  GtkGhosttyPty *self = data;
+  self->yield_source = 0;
+  self->read_time = 0;
+  set_read_priority (self, G_PRIORITY_DEFAULT);
+  return G_SOURCE_REMOVE;
+}
+
 static gboolean
 on_master_readable (int fd, GIOCondition condition, gpointer data)
 {
   GtkGhosttyPty *self = g_object_ref (data);
-  gboolean more = posix_drain (self, READ_TURN_US, G_MAXSIZE);
+  gint64 start = g_get_monotonic_time ();
+  gboolean more;
+  if (self->yield_source != 0)
+    {
+      /* Read at the lower priority: what is to be drawn has been. */
+      g_clear_handle_id (&self->yield_source, g_source_remove);
+      on_yield_over (self);
+    }
+  more = posix_drain (self, READ_TURN_US - self->read_time, G_MAXSIZE);
+  self->read_time += g_get_monotonic_time () - start;
+  if (more && self->read_source != 0 && self->read_time >= READ_TURN_US)
+    {
+      set_read_priority (self, YIELD_PRIORITY);
+      self->yield_source = g_timeout_add (YIELD_MAX_MS, on_yield_over, self);
+    }
   if (!more && self->read_source != 0)
     {
       self->read_source = 0;
@@ -500,8 +537,7 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
   fcntl (master, F_SETFD, FD_CLOEXEC);
   self->master = master;
   self->pid = (int) pid;
-  self->read_source = g_unix_fd_add_full (READ_PRIORITY, master, G_IO_IN | G_IO_HUP | G_IO_ERR,
-                                          on_master_readable, self, NULL);
+  self->read_source = g_unix_fd_add (master, G_IO_IN | G_IO_HUP | G_IO_ERR, on_master_readable, self);
   self->child_source = g_child_watch_add ((GPid) pid, on_child_exited, self);
   return TRUE;
 }
@@ -541,8 +577,7 @@ posix_open_pty (GtkGhosttyPty *self, guint columns, guint rows, int *peer_fd, GE
   fcntl (master, F_SETFL, fcntl (master, F_GETFL) | O_NONBLOCK);
   fcntl (master, F_SETFD, FD_CLOEXEC);
   self->master = master;
-  self->read_source = g_unix_fd_add_full (READ_PRIORITY, master, G_IO_IN | G_IO_HUP | G_IO_ERR,
-                                          on_master_readable, self, NULL);
+  self->read_source = g_unix_fd_add (master, G_IO_IN | G_IO_HUP | G_IO_ERR, on_master_readable, self);
   *peer_fd = slave;
   return TRUE;
 }
