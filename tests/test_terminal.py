@@ -566,8 +566,10 @@ def test_programs_choose_the_pointer():
     term.feed_data(b"\x1b]22;no-such-shape\x07")   # not a pointer: as it was
     term.feed_data(b"\x1b]22;crosshair\x1b\\")
     assert seen == ["pointer", "crosshair"] and term.get_cursor().get_name() == "crosshair"
-    term.reset()
-    assert seen[-1] == "text" and term.get_cursor().get_name() == "text"
+    for reset in (term.reset, lambda: term.feed_data(b"\x1bc")):   # ours, and a program's (RIS)
+        term.feed_data(b"\x1b]22;crosshair\x07")
+        reset()
+        assert seen[-2:] == ["crosshair", "text"] and term.get_cursor().get_name() == "text"
 
 
 def test_scroll_to_prompt_moves_between_marked_prompts():
