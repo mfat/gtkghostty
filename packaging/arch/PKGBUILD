@@ -1,6 +1,6 @@
 # Maintainer: mFat (https://github.com/mfat)
 pkgname=gtkghostty
-pkgver=0.11.0
+pkgver=0.12.0
 pkgrel=1
 pkgdesc='GTK 4 terminal widget on libghostty-vt'
 arch=(x86_64 aarch64)

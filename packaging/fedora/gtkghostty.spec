@@ -10,7 +10,7 @@
 %global vt_version 1.0.0
 
 Name:           gtkghostty
-Version:        0.11.0
+Version:        0.12.0
 Release:        1%{?dist}
 Summary:        GTK 4 terminal widget with Ghostty's terminal core
 
@@ -102,5 +102,9 @@ xvfb-run -a meson test -C %{_vpath_builddir} --print-errorlogs
 %{_datadir}/vala/vapi/gtkghostty.*
 
 %changelog
+* Sat Dec 26 2026 mFat <mfat@users.noreply.github.com> - 0.12.0-1
+- Progress reports, pointer shapes and touchpad speed
+- Endless output no longer keeps the window from being drawn
+
 * Tue Dec 22 2026 mFat <mfat@users.noreply.github.com> - 0.11.0-1
 - First package
