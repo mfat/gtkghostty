@@ -28,6 +28,13 @@ class OptionAsAlt(GObject.GEnum):
     LEFT = 2
     RIGHT = 3
 
+class ProgressState(GObject.GEnum):
+    NONE = 0
+    NORMAL = 1
+    ERROR = 2
+    INDETERMINATE = 3
+    PAUSED = 4
+
 class Pty(GObject.Object):
     """A program on a pseudo terminal, for a [class@GtkGhostty.Terminal]."""
     def __init__(self, **properties: typing.Any) -> None: ...
@@ -71,6 +78,9 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.AccessibleText, Gtk.Buildable, Gt
         option_as_alt: OptionAsAlt
         padding_x: int
         padding_y: int
+        pointer_shape: str
+        progress: int
+        progress_state: ProgressState
         pull_history_on_grow: bool
         right_click_paste: bool
         rows: int
@@ -104,6 +114,9 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.AccessibleText, Gtk.Buildable, Gt
     def get_legacy_keyboard(self) -> bool: """Gets the Terminal 'legacy-keyboard' property."""
     def get_line_at(self, x: float, y: float) -> typing.Tuple[str, int]: """For finding plain-text links: the text of the row under (`x`, `y`)."""
     def get_option_as_alt(self) -> OptionAsAlt: """Gets the Terminal 'option-as-alt' property."""
+    def get_pointer_shape(self) -> str: """Gets the Terminal 'pointer-shape' property."""
+    def get_progress(self) -> int: """Gets the Terminal 'progress' property."""
+    def get_progress_state(self) -> ProgressState: """Gets the Terminal 'progress-state' property."""
     def get_pull_history_on_grow(self) -> bool: """Gets the Terminal 'pull-history-on-grow' property."""
     def get_right_click_paste(self) -> bool: """Gets the Terminal 'right-click-paste' property."""
     def get_rows(self) -> int: """The height of the grid in cells. It follows the size GTK gives the widget."""
@@ -121,7 +134,7 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.AccessibleText, Gtk.Buildable, Gt
     def paste_clipboard(self) -> None: """Reads the clipboard and pastes it as paste_text() does. For text that could run commands by itself, the Terminal 'unsafe-paste' signal is emitted first."""
     def paste_text(self, text: str) -> None: """Emits `text` as input, with control bytes replaced and framed for bracketed paste when the program asked for it. Whether to confirm an unsafe paste first (see paste_is_safe()) is up to the caller."""
     def popup_context_menu(self) -> bool: """Opens the context menu at the cursor, for the keyboard (Menu, Shift+F10)."""
-    def reset(self) -> None: """Resets the terminal in full, as a program's RIS would and more: modes, colours, the screen and the scrollback. For a terminal left in a bad state; the program running in it is not told."""
+    def reset(self) -> None: """Resets the terminal in full, as a program's RIS would and more: modes, colours, the screen and the scrollback, the progress a program reported and the pointer it chose. For a terminal left in a bad state; the program running in it is not told."""
     def scroll_lines(self, lines: int) -> None: """Scrolls the view through the history, as the mouse wheel does."""
     def scroll_to_bottom(self) -> None: """Scrolls the view back to the newest output (the program's screen)."""
     def scroll_to_prompt(self, prompts: int) -> None: """Scrolls the view to an earlier (or later) shell prompt. Needs the shell to mark its prompts (OSC 133, shell integration); without marks nothing moves."""

@@ -536,6 +536,40 @@ def test_desktop_notifications_are_reported():
     assert notes == [("Build", "finished"), (None, "tests passed")]
 
 
+def test_progress_reports_are_kept():
+    term = make()
+    seen = []
+    term.connect("notify::progress-state", lambda *_: seen.append((term.get_progress_state(), term.get_progress())))
+    state = GtkGhostty.ProgressState
+    assert (term.get_progress_state(), term.get_progress()) == (state.NONE, -1)
+    term.feed_data(b"\x1b]9;4;1;40\x07")
+    term.feed_data(b"\x1b]9;4;3\x07")
+    term.feed_data(b"\x1b]9;4;2;70\x1b\\")
+    term.feed_data(b"\x1b]9;4;4;70\x07")
+    term.feed_data(b"\x1b]9;4;0\x07")
+    assert seen == [(state.NORMAL, 40), (state.INDETERMINATE, -1), (state.ERROR, 70), (state.PAUSED, 70),
+                    (state.NONE, -1)]
+    for reset in (term.reset, lambda: term.feed_data(b"\x1bc")):   # ours, and a program's (RIS)
+        term.feed_data(b"\x1b]9;4;1;90\x07")
+        reset()
+        assert seen[-2:] == [(state.NORMAL, 90), (state.NONE, -1)]
+    assert term.props.progress == -1 and term.props.progress_state == state.NONE
+
+
+def test_programs_choose_the_pointer():
+    term = make()
+    seen = []
+    term.connect("notify::pointer-shape", lambda *_: seen.append(term.get_pointer_shape()))
+    assert term.get_pointer_shape() == "text" and term.get_cursor().get_name() == "text"
+    term.feed_data(b"\x1b]22;pointer\x07")
+    assert seen == ["pointer"] and term.get_cursor().get_name() == "pointer"
+    term.feed_data(b"\x1b]22;no-such-shape\x07")   # not a pointer: as it was
+    term.feed_data(b"\x1b]22;crosshair\x1b\\")
+    assert seen == ["pointer", "crosshair"] and term.get_cursor().get_name() == "crosshair"
+    term.reset()
+    assert seen[-1] == "text" and term.get_cursor().get_name() == "text"
+
+
 def test_scroll_to_prompt_moves_between_marked_prompts():
     term = make(20, 5)
     scrolled = Gtk.ScrolledWindow()

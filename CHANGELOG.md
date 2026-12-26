@@ -6,6 +6,8 @@ The names below are those of the C API; other languages use their own spelling.
 
 ### New
 
+- **Progress reports** (OSC 9;4): `progress-state` and `progress` say what a program reports of its progress, for a bar on a tab.
+- **Pointer shapes** (OSC 22): programs choose the pointer, a hand over what can be clicked for example; `pointer-shape` names it.
 - **Touchpad speed:** `touchpad-scroll-speed` sets how far a touchpad scrolls (default 1, as far as the finger moves), apart from the mouse wheel's `wheel-scroll-lines`.
 
 ### Fixed

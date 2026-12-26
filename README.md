@@ -8,7 +8,7 @@ core. Written in C, usable from any GObject language, on Linux, macOS and Window
 - Images (Kitty graphics)
 - Readable by screen readers
 - OSC 8 links, OSC 52 copy (programs can set the clipboard, never read it), OSC 7 directory,
-  copy as HTML, themes, zoom
+  OSC 9;4 progress, OSC 22 pointer shapes, copy as HTML, themes, zoom
 - Legacy encodings (Latin-1, Shift_JIS, GBK, ...) alongside UTF-8
 - Box drawing, Powerline, braille and block glyphs drawn on the grid
 - Feed it any byte stream; `GtkGhostty.Pty` optionally runs a local program (PTY or ConPTY)

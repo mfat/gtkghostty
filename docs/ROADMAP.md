@@ -12,8 +12,6 @@ Names are short: `OPT_X` is `GHOSTTY_TERMINAL_OPT_X`, and `DATA_X` is `GHOSTTY_T
 |---|---|---|
 | **Synchronized output** (mode 2026) | No half-drawn screens or flicker in Neovim, tmux and others: drawing waits until the program has finished | `OPT_RENDER_HOLD` |
 | **All search matches highlighted**, with a count | Today a search selects one match at a time | `GHOSTTY_SEARCH_DATA_VIEWPORT_MATCHES`, `_TOTAL_MATCHES`, `_SELECTED_INDEX` |
-| **Progress reports** (OSC 9;4) | A signal, so that applications can show a progress bar on a tab | `OPT_PROGRESS_REPORT` |
-| **Pointer shapes** (OSC 22) | Programs choose the pointer; it is always the text one today | `DATA_MOUSE_SHAPE` |
 
 A hold needs a time limit, so that a program that never ends it cannot freeze the view. The regex and
 case-sensitive searches are gtkghostty's own and need their own list of matches.
