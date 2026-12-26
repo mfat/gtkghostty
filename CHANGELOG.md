@@ -10,6 +10,7 @@ The names below are those of the C API; other languages use their own spelling.
 
 ### Fixed
 
+- **Endless output:** a program that prints without a pause no longer keeps the window from being drawn (Linux, macOS), and a shell that exits while a job it started goes on printing no longer hangs the application.
 - **macOS:** Command with a letter that is no shortcut types nothing, and programs that ask for it (the kitty protocol) are told of Command.
 
 ### Changed

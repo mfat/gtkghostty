@@ -16,7 +16,7 @@ import pytest
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("GtkGhostty", "1")
-from gi.repository import GLib, Gtk, GtkGhostty  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk, GtkGhostty  # noqa: E402
 
 Gtk.init()
 WINDOWS = sys.platform == "win32"
@@ -448,3 +448,59 @@ def test_dropping_a_running_pty_leaves_no_zombie():
             return True
 
     assert pump_until(gone, 5), "child still present (zombie?)"
+
+
+# Prints for ever, and faster than a terminal takes it.
+FLOOD = ["/bin/sh", "-c", "exec yes 'redrawn again and again and again'"]
+
+
+@pytest.mark.skipif(WINDOWS, reason="the POSIX reader")
+def test_endless_output_leaves_time_to_draw():
+    # A prompt or a script that redraws without a pause: output came before
+    # drawing, so the window stood still and seemed to take no input.
+    outputs, turns = [], []
+    term, pty, _exits = attached(FLOOD)
+
+    def slowly(_pty, data):
+        # A terminal slower than the program: there is always more to read.
+        outputs.append(data.get_size())
+        GLib.usleep(2000)
+
+    pty.connect("output", slowly)
+    assert pump_until(lambda: len(outputs) > 10)
+
+    def drawn():
+        turns.append(len(outputs))
+        return len(turns) < 20
+
+    GLib.timeout_add(1, drawn, priority=Gdk.PRIORITY_REDRAW)
+    assert pump_until(lambda: len(turns) == 20, 5), f"{len(turns)} turns to draw"
+    assert turns[-1] > turns[0]  # and the output goes on
+    pty.terminate()
+
+
+@pytest.mark.skipif(WINDOWS, reason="the POSIX reader")
+def test_a_shell_that_exits_beside_endless_output_is_reported(tmp_path):
+    # What a job left behind prints is not waited for.
+    pid = tmp_path / "pid"
+    script = f"trap '' HUP; yes 'left behind and printing' & echo $! > {pid}; sleep 0.3; exit 5"
+    outputs = []
+    term, pty, exits = attached(["/bin/sh", "-c", script])
+
+    def slowly(_pty, data):
+        outputs.append(data.get_size())
+        GLib.usleep(2000)
+
+    pty.connect("output", slowly)
+    try:
+        # Timed: all of it could happen in one turn of the main loop.
+        start = GLib.get_monotonic_time()
+        assert pump_until(lambda: exits, 5)
+        assert exits == [5]
+        assert GLib.get_monotonic_time() - start < 5_000_000
+    finally:
+        if pid.exists():
+            try:
+                os.kill(int(pid.read_text()), signal.SIGKILL)
+            except ProcessLookupError:
+                pass

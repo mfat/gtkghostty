@@ -56,6 +56,15 @@ extern char **environ;
 #define INPUT_LIMIT (16 * 1024 * 1024)
 /* The most written before the main loop gets a turn (POSIX). */
 #define FLUSH_MAX (1024 * 1024)
+/* Output is read after input and drawing had their turn (POSIX): a program
+ * that prints without a pause would keep the window from being drawn. */
+#define READ_PRIORITY (GDK_PRIORITY_REDRAW + 10)
+/* How long to read before the main loop gets a turn. More than one read:
+ * macOS hands out 1 KiB at a time. */
+#define READ_TURN_US (8 * 1000)
+/* The most read once the program has ended: more than the kernel holds back,
+ * and an end to it when a job left behind goes on printing. */
+#define LAST_OUTPUT_MAX (256 * 1024)
 
 enum
 {
@@ -232,18 +241,22 @@ posix_close_master (GtkGhosttyPty *self)
   input_queue_clear (&self->input);
 }
 
-/* Read what is there; FALSE once the output has ended. */
+/* Read what is there, for @turn_us or up to @max bytes; FALSE once the output
+ * has ended. The caller holds a reference: a handler may drop the pty. */
 static gboolean
-posix_drain (GtkGhosttyPty *self, gboolean once)
+posix_drain (GtkGhosttyPty *self, gint64 turn_us, gsize max)
 {
   guint8 buf[READ_SIZE];
+  gint64 end = g_get_monotonic_time () + turn_us;
+  gsize total = 0;
   while (self->master >= 0)
     {
       ssize_t n = read (self->master, buf, sizeof buf);
       if (n > 0)
         {
           emit_output (self, buf, (gsize) n);
-          if (once)
+          total += (gsize) n;
+          if (total >= max || g_get_monotonic_time () >= end)
             return TRUE;
           continue;
         }
@@ -257,16 +270,37 @@ posix_drain (GtkGhosttyPty *self, gboolean once)
   return FALSE;
 }
 
+/* The program has ended. The slave may stay open in a background job: take
+ * what is buffered and finish, rather than wait for an EOF that may never
+ * come. */
+static void
+posix_finish (GtkGhosttyPty *self)
+{
+  g_object_ref (self);
+  self->exit_seen = TRUE;
+  if (!self->eof)
+    {
+      posix_drain (self, G_USEC_PER_SEC, LAST_OUTPUT_MAX);
+      self->eof = TRUE;
+      posix_close_master (self);
+    }
+  maybe_emit_exited (self);
+  g_object_unref (self);
+}
+
 static gboolean
 on_master_readable (int fd, GIOCondition condition, gpointer data)
 {
-  GtkGhosttyPty *self = data;
-  if (posix_drain (self, TRUE))
-    return G_SOURCE_CONTINUE;
-  self->read_source = 0;
-  self->eof = TRUE;
-  maybe_emit_exited (self);
-  return G_SOURCE_REMOVE;
+  GtkGhosttyPty *self = g_object_ref (data);
+  gboolean more = posix_drain (self, READ_TURN_US, G_MAXSIZE);
+  if (!more && self->read_source != 0)
+    {
+      self->read_source = 0;
+      self->eof = TRUE;
+      maybe_emit_exited (self);
+    }
+  g_object_unref (self);
+  return more ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
 }
 
 static void posix_flush (GtkGhosttyPty *self);
@@ -330,16 +364,7 @@ on_child_exited (GPid pid, int wait_status, gpointer data)
     self->status = WEXITSTATUS (wait_status);
   else if (WIFSIGNALED (wait_status))
     self->status = 128 + WTERMSIG (wait_status);
-  self->exit_seen = TRUE;
-  /* The slave may stay open in a background job: take what is buffered
-   * and finish, rather than wait for an EOF that may never come. */
-  if (!self->eof)
-    {
-      posix_drain (self, FALSE);
-      self->eof = TRUE;
-      posix_close_master (self);
-    }
-  maybe_emit_exited (self);
+  posix_finish (self);
 }
 
 static void
@@ -475,7 +500,8 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
   fcntl (master, F_SETFD, FD_CLOEXEC);
   self->master = master;
   self->pid = (int) pid;
-  self->read_source = g_unix_fd_add (master, G_IO_IN | G_IO_HUP | G_IO_ERR, on_master_readable, self);
+  self->read_source = g_unix_fd_add_full (READ_PRIORITY, master, G_IO_IN | G_IO_HUP | G_IO_ERR,
+                                          on_master_readable, self, NULL);
   self->child_source = g_child_watch_add ((GPid) pid, on_child_exited, self);
   return TRUE;
 }
@@ -515,7 +541,8 @@ posix_open_pty (GtkGhosttyPty *self, guint columns, guint rows, int *peer_fd, GE
   fcntl (master, F_SETFL, fcntl (master, F_GETFL) | O_NONBLOCK);
   fcntl (master, F_SETFD, FD_CLOEXEC);
   self->master = master;
-  self->read_source = g_unix_fd_add (master, G_IO_IN | G_IO_HUP | G_IO_ERR, on_master_readable, self);
+  self->read_source = g_unix_fd_add_full (READ_PRIORITY, master, G_IO_IN | G_IO_HUP | G_IO_ERR,
+                                          on_master_readable, self, NULL);
   *peer_fd = slave;
   return TRUE;
 }
@@ -1201,14 +1228,7 @@ gtk_ghostty_pty_child_exited (GtkGhosttyPty *self, int status)
   if (self->exit_seen)
     return;
   self->status = status;
-  self->exit_seen = TRUE;
-  if (!self->eof)
-    {
-      posix_drain (self, FALSE);
-      self->eof = TRUE;
-      posix_close_master (self);
-    }
-  maybe_emit_exited (self);
+  posix_finish (self);
 #endif
 }
 
