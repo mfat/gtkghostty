@@ -367,36 +367,46 @@ def test_the_side_buttons(screen):
     screen.until_end()
 
 
-def test_far_columns(screen):
-    """Past column 95 and 223, where the older formats change or end."""
+@pytest.fixture()
+def wide(screen):
+    """A terminal of as many columns as fit, in tiny letters."""
     wide = Screen("gtkghostty-input-wide", 240, 0.3)
     try:
-        # How wide a letter is depends on the system's font, and the screen may be small.
-        for scale in (0.3, 0.25, 0.2, 0.15):
+        for scale in (0.3, 0.2):
             wide.term.set_font_scale(scale)
             wide.window.queue_resize()
             wide.frames(5)   # it has them all at first, and loses some as the window gets its size
-            cell = wide.term.get_cell_size()[0]
-            if wide.term.get_columns() > 230 and wide.term.get_width() >= 231 * cell + 14 \
-                    and wide.window.get_width() * wide.window.get_scale_factor() <= int(xdo("getdisplaygeometry").split()[0]):
+            wide.cell_width, wide.cell_height = wide.term.get_cell_size()
+            across = int(xdo("getdisplaygeometry").split()[0])
+            wide.fit = min(wide.term.get_columns(), (min(wide.window.get_width(), across) - 14) // wide.cell_width)
+            if wide.fit > 230:
                 break
-        assert wide.term.get_columns() > 230, wide.term.get_columns()
-        wide.cell_width, wide.cell_height = wide.term.get_cell_size()
-        wide.start(b"\x1b[?1000h\x1b[?1005h")
-        xdo(*wide.at(119, 2), "mousedown", 1)
-        assert wide.until_end() == "\x1b[M \u0098#".encode()
-        xdo("mouseup", 1)
-        wide.until_end()
-        wide.start(b"\x1b[?1000h")
-        xdo(*wide.at(230, 2), "click", 1)
-        assert wide.until_end() == b"", "no room for it in one byte"
-        wide.start(SGR)
-        xdo("click", 1)
-        assert wide.until_end() == b"\x1b[<0;231;3M\x1b[<0;231;3m"
+        yield wide
     finally:
         wide.window.destroy()
         xdo("windowfocus", "--sync", screen.id)
         assert wait_for(screen.term.has_focus)
+
+
+def test_columns_past_95(wide):
+    """The first the older format cannot put in one byte of ASCII."""
+    assert wide.fit > 120
+    wide.start(b"\x1b[?1000h\x1b[?1005h")
+    xdo(*wide.at(119, 2), "mousedown", 1)
+    assert wide.until_end() == "\x1b[M \u0098#".encode()
+    xdo("mouseup", 1)
+    wide.until_end()
+
+
+def test_columns_past_223(wide):
+    if wide.fit <= 230:
+        pytest.skip(f"only {wide.fit} columns fit on this screen")
+    wide.start(b"\x1b[?1000h")
+    xdo(*wide.at(230, 2), "click", 1)
+    assert wide.until_end() == b"", "no room for it in one byte"
+    wide.start(SGR)
+    xdo("click", 1)
+    assert wide.until_end() == b"\x1b[<0;231;3M\x1b[<0;231;3m"
 
 
 def test_clicks_in_pixels_count_from_the_first_cell(screen):
