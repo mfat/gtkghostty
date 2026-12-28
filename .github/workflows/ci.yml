@@ -200,7 +200,9 @@ jobs:
   macos:
     # Homebrew GTK 4, as GTK apps on macOS usually get it. GTK runs on the
     # runner's display; the keyboard tests need X11 and skip here.
-    runs-on: macos-latest
+    # GetMac's Macs, as GitHub's are often all taken; pull requests stay on
+    # GitHub's.
+    runs-on: ${{ github.event_name == 'pull_request' && 'macos-latest' || 'getmac-tahoe' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -215,7 +217,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/deps/ghostty-vt
-          key: ghostty-vt-macos-${{ runner.arch }}-${{ hashFiles('packaging/windows/build-libghostty-vt.py') }}
+          key: ghostty-vt-${{ github.event_name == 'pull_request' && 'macos' || 'getmac-tahoe' }}-${{ runner.arch }}-${{ hashFiles('packaging/windows/build-libghostty-vt.py') }}
 
       - name: Build libghostty-vt
         if: steps.vt-cache.outputs.cache-hit != 'true'
@@ -228,9 +230,8 @@ jobs:
           meson compile -C _build
 
       - name: Test
-        env:
-          LIBGHOSTTY_VT_LIBDIR: /Users/runner/deps/ghostty-vt/lib
         run: |
+          export LIBGHOSTTY_VT_LIBDIR=~/deps/ghostty-vt/lib
           # Homebrew's Python is externally managed: pytest goes in a venv
           # that still sees Homebrew's PyGObject.
           python3 -m venv --system-site-packages _venv
