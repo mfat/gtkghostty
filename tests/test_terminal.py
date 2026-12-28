@@ -575,9 +575,9 @@ def _wrapped(term, column, row):
     return tuple(term.get_wrapped_line_at((column + 0.5) * width, (row + 0.5) * height))
 
 
+# No window for these: ten columns are fewer than one can have on Windows.
 def test_a_wrapped_line_is_whole():
     term = make(10, 4)
-    _allocate(term, *(n * size for n, size in zip((10, 4), term.get_cell_size())))
     term.feed_data(b"before\r\nhttps://ab/path/to/file.html\r\nafter")
     # 30 characters in three rows, from each of them.
     text = "https://ab\n/path/to/f\nile.html"
@@ -599,7 +599,6 @@ def test_the_guides_example_finds_wrapped_links():
     guide = (Path(__file__).parents[1] / "docs" / "FROM_VTE.md").read_text(encoding="utf-8")
     example = re.search(r"```python\n(URL = .*?)```", guide, re.S).group(1)
     term = make(10, 6)
-    _allocate(term, *(n * size for n, size in zip((10, 6), term.get_cell_size())))
     names = {"re": re, "Gtk": Gtk, "terminal": term}
     exec(example, names)   # connects its handlers, too
     term.feed_data(b"see https://ab/path/to/file.html now\r\n\x1b]8;;https://cd/\x07text\x1b]8;;\x07")
@@ -618,7 +617,6 @@ def test_the_guides_example_finds_wrapped_links():
 
 def test_blanks_where_a_line_was_wrapped_are_its_own():
     term = make(10, 4)
-    _allocate(term, *(n * size for n, size in zip((10, 4), term.get_cell_size())))
     for printed, text in (("a file    name", "a file    \nname"), ("a file na界", "a file na\n界"),
                           ("a file n 界", "a file n \n界"), ("a file    界", "a file    \n界")):
         term.reset()
@@ -628,7 +626,6 @@ def test_blanks_where_a_line_was_wrapped_are_its_own():
 
 def test_a_line_that_ends_at_the_edge_is_not_joined():
     term = make(10, 4)
-    _allocate(term, *(n * size for n, size in zip((10, 4), term.get_cell_size())))
     term.feed_data(b"0123456789\r\nnext")
     assert _wrapped(term, 0, 0)[0] == "0123456789" and _wrapped(term, 0, 1)[0] == "next"
 
