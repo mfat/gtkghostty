@@ -2,6 +2,12 @@
 
 The names below are those of the C API; other languages use their own spelling.
 
+## Unreleased
+
+### Fixed
+
+- **Context menu:** a click elsewhere in the window closes the menu also after one of its submenus was open.
+
 ## 0.12.0 (2026-12-26)
 
 ### New
