@@ -371,7 +371,13 @@ def test_far_columns(screen):
     """Past column 95 and 223, where the older formats change or end."""
     wide = Screen("gtkghostty-input-wide", 240, 0.3)
     try:
-        assert wait_for(lambda: wide.term.get_columns() > 230), wide.term.get_columns()
+        # How wide a letter is depends on the system's font, and the screen may be small.
+        for scale in (0.3, 0.25, 0.2, 0.15):
+            wide.term.set_font_scale(scale)
+            if wait_for(lambda: wide.term.get_columns() > 230, 2):
+                break
+        assert wide.term.get_columns() > 230, wide.term.get_columns()
+        wide.cell_width, wide.cell_height = wide.term.get_cell_size()
         wide.start(b"\x1b[?1000h\x1b[?1005h")
         xdo(*wide.at(119, 2), "mousedown", 1)
         assert wide.until_end() == "\x1b[M \u0098#".encode()
