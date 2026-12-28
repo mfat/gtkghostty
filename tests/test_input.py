@@ -617,6 +617,91 @@ def test_the_pointer_shows_what_dragging_will_do(screen):
     assert wait_for(lambda: pointer() == "default")
 
 
+def shift_click(screen, *cell):
+    screen.sent.clear()
+    xdo("keydown", "shift", *screen.at(*cell), "click", 1, "keyup", "shift")
+    return screen.until_end()
+
+
+# The cases of Shift+click, and some others below, are after those of Kwi,
+# KDE's terminal on the same library (terminalinputtest.cpp).
+@pytest.mark.parametrize("tracking", [b"", SGR], ids=["", "program has the mouse"])
+@pytest.mark.parametrize("start, end, then, texts", [
+    ((1, 0, 0.1), (3, 0, 0.9), (6, 0, 0.9), ("123", "123456")),
+    ((7, 0, 0.9), (5, 0, 0.1), (2, 0, 0.1), ("567", "234567")),
+    ((1, 0, 0.1), (6, 0, 0.9), (3, 0, 0.9), ("123456", "123")),
+], ids=["on", "back", "less"])
+def test_shift_click_extends_the_selection(screen, tracking, start, end, then, texts):
+    held = ["shift"] if tracking else []
+    assert drag(screen, b"0123456789" + tracking, start, end, held=held) == b""
+    assert selected(screen) == texts[0]
+    assert shift_click(screen, *then) == b""
+    assert selected(screen) == texts[1]
+
+
+def test_shift_click_goes_on_by_words_and_lines(screen):
+    drag(screen, TEXT, (5, 0), (5, 0), clicks=2)
+    shift_click(screen, 1, 1)
+    assert selected(screen) == "two-three /usr/lib/x.so (four)\nsecond"
+    drag(screen, TEXT, (1, 0), (1, 0), clicks=3)
+    shift_click(screen, 1, 1)
+    assert selected(screen) == "one two-three /usr/lib/x.so (four)\nsecond line"
+
+
+def test_shift_click_and_drag(screen):
+    drag(screen, b"0123456789", (1, 0, 0.1), (3, 0, 0.9))
+    xdo("keydown", "shift", *screen.at(5, 0, 0.9), "mousedown", 1)
+    xdo(*screen.at(8, 0, 0.9), "mouseup", 1, "keyup", "shift")
+    screen.until_end()
+    assert selected(screen) == "12345678"
+
+
+def test_shift_click_from_what_has_scrolled_away(screen):
+    drag(screen, b"anchor text", (0, 0, 0.1), (5, 0, 0.9))
+    screen.term.feed_data(b"\r\nmore text" * 60)
+    shift_click(screen, 3, 9, 0.9)
+    lines = selected(screen).splitlines()
+    assert lines[0] == "anchor text" and lines[-1] == "more" and len(lines) == 61, lines
+
+
+@pytest.mark.parametrize("change", ["unselect", "all", "reset", "other screen", "search"])
+def test_shift_click_with_nothing_to_extend_begins_anew(screen, change):
+    drag(screen, b"0123456789", (0, 0, 0.1), (2, 0, 0.9))
+    if change == "unselect":
+        screen.term.unselect_all()
+    elif change == "all":
+        screen.term.select_all()
+    elif change == "reset":
+        screen.term.feed_data(b"\x1bc0123456789")
+    elif change == "other screen":
+        screen.term.feed_data(b"\x1b[?1049h\x1b[H0123456789")
+    else:
+        assert screen.term.search_set_pattern("89", False, False) and screen.term.search_find(True)
+    xdo("keydown", "shift", *screen.at(5, 0, 0.1), "mousedown", 1)
+    xdo(*screen.at(7, 0, 0.9), "mouseup", 1, "keyup", "shift")
+    screen.until_end()
+    screen.term.search_set_pattern(None, False, False)
+    assert selected(screen) == "567"
+
+
+def test_a_composition_does_not_wait_for_the_window_to_come_back(screen):
+    subprocess.run(["setxkbmap", "us", "-variant", "intl"], check=True)
+    other = Gtk.Window(title="gtkghostty-input-other", child=Gtk.Entry())
+    try:
+        screen.start()
+        xdo("key", "48")   # a dead key
+        other.present()
+        other_id = xdo("search", "--sync", "--onlyvisible", "--name", "gtkghostty-input-other").split()[0]
+        xdo("windowfocus", "--sync", other_id)
+        assert wait_for(lambda: not screen.window.is_active())
+        xdo("windowfocus", "--sync", screen.id)
+        assert wait_for(screen.window.is_active)
+        assert screen.keys("e") == b"e"
+    finally:
+        other.destroy()
+        subprocess.run(["setxkbmap", "us"], check=True)
+
+
 def test_selecting_a_rectangle(screen):
     drag(screen, b"abcdef\r\nghijkl\r\nmnopqr", (1, 0, 0.1), (3, 2, 0.9), held=["ctrl", "alt"])
     assert selected(screen) == "bcd\nhij\nnop"

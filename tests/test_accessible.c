@@ -30,6 +30,15 @@ caret_moved (GtkAccessibleText *widget)
   g_string_append_printf (told, "|%u", gtk_ghostty_accessible_get_caret (text));
 }
 
+static guint
+cells (const char *line)
+{
+  guint n = 0;
+  for (; *line != '\0'; line = g_utf8_next_char (line))
+    n += g_unichar_iswide (g_utf8_get_char (line)) ? 2 : 1;
+  return n;
+}
+
 /* Rows separated by \n; a row that ends in \ is wrapped. */
 static void
 expect (const char *screen, int caret_row, guint caret_column, const char *expected)
@@ -44,9 +53,12 @@ expect (const char *screen, int caret_row, guint caret_column, const char *expec
       if (rows[i].wrapped)
         lines[i][length - 1] = '\0';
       rows[i].text = lines[i];
+      /* A wide character that had no room in the last column. */
+      rows[i].columns = columns - (i + 1 < n && cells (lines[i]) == columns - 1
+                                   && g_unichar_iswide (g_utf8_get_char (lines[i + 1])) ? 1 : 0);
     }
   g_string_truncate (told, 0);
-  gtk_ghostty_accessible_update (text, NULL, rows, n, columns, caret_row, caret_column);
+  gtk_ghostty_accessible_update (text, NULL, rows, n, caret_row, caret_column);
   g_assert_cmpstr (told->str, ==, expected);
   g_free (rows);
   g_strfreev (lines);

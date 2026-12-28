@@ -510,6 +510,134 @@ def test_the_hovered_link_stays_with_its_text_when_output_scrolls():
     window.destroy()
 
 
+def _hits(term, count, backwards=True):
+    return [term.search_find(backwards) and term.get_selected_text() for _ in range(count)]
+
+
+# After Kwi's terminalsearchtest.cpp.
+def test_search_goes_round_in_both_directions():
+    term = make()
+    term.feed_data(b"alpha\r\nALPHA\r\nAlpha\r\n")
+    assert term.search_set_pattern("alpha", False, False)
+    assert _hits(term, 4) == ["Alpha", "ALPHA", "alpha", "Alpha"]
+    assert _hits(term, 2, backwards=False) == ["alpha", "ALPHA"]
+
+
+def test_search_keeps_its_place_while_output_goes_on():
+    term = make(40, 5)
+    term.feed_data(b"marker\r\nMARKER\r\nMarker\r\n")
+    term.search_set_pattern("marker", False, False)
+    found = _hits(term, 1)
+    for n in range(50):
+        term.feed_data(b"other output\r\n\x1b]2;title %d\x07" % n)
+    found += _hits(term, 1)
+    term.feed_data(b"more\r\n" * 50)
+    assert found + _hits(term, 1) == ["Marker", "MARKER", "marker"]
+
+
+def test_search_after_the_lines_were_broken_anew():
+    term = make(30, 6)
+    term.feed_data("prefix 界é needle suffix\r\nother text".encode())
+    term.search_set_pattern("界é needle", False, False)
+    assert _hits(term, 1) == ["界é needle"]
+    term.set_grid_size(8, 8)
+    assert _hits(term, 1) == ["界é needle"]
+
+
+def test_search_forgets_what_left_the_history():
+    term = make(40, 3)
+    term.set_scrollback_lines(10)
+    term.feed_data(b"MARKER old\r\n")
+    term.search_set_pattern("marker", False, False)
+    assert _hits(term, 1) == ["MARKER"]
+    term.feed_data(b"ordinary output\r\n" * 3000 + b"marker kept\r\n")
+    assert _hits(term, 3) == ["marker"] * 3
+
+
+def test_search_is_on_the_screen_that_is_shown():
+    term = make()
+    term.feed_data(b"primary marker")
+    term.search_set_pattern("primary", False, False)
+    assert _hits(term, 1) == ["primary"]
+    term.feed_data(b"\x1b[?1049h\x1b[2J\x1b[Halternate marker")
+    assert _hits(term, 1) == [False]
+    term.search_set_pattern("alternate", False, False)
+    assert _hits(term, 1) == ["alternate"]
+    term.feed_data(b"\x1b[?1049l")
+    term.search_set_pattern("primary", False, False)
+    assert _hits(term, 1) == ["primary"]
+    term.feed_data(b"\x1bcnew text")
+    assert _hits(term, 1) == [False]
+
+
+def _wrapped(term, column, row):
+    width, height = term.get_cell_size()
+    return tuple(term.get_wrapped_line_at((column + 0.5) * width, (row + 0.5) * height))
+
+
+def test_a_wrapped_line_is_whole():
+    term = make(10, 4)
+    _allocate(term, *(n * size for n, size in zip((10, 4), term.get_cell_size())))
+    term.feed_data(b"before\r\nhttps://ab/path/to/file.html\r\nafter")
+    # 30 characters in three rows, from each of them.
+    text = "https://ab\n/path/to/f\nile.html"
+    assert _wrapped(term, 3, 1) == (text, 1, 3)
+    term.scroll_lines(-1)
+    assert [_wrapped(term, 4, row) for row in range(4)] == [("before", 0, 4), (text, 0, 4), (text, 1, 4), (text, 2, 4)]
+    term.scroll_to_bottom()
+    # Begun above what is in view, and gone on below it.
+    term.feed_data(b"\r\nx\r\ny")
+    assert _wrapped(term, 0, 0) == (text, 2, 0)
+    term.scroll_lines(-10)
+    term.feed_data(b"")
+    term.set_grid_size(10, 4)
+    assert _wrapped(term, 0, 3)[1] == 2 and _wrapped(term, 0, 3)[0] == text
+
+
+def test_blanks_where_a_line_was_wrapped_are_its_own():
+    term = make(10, 4)
+    _allocate(term, *(n * size for n, size in zip((10, 4), term.get_cell_size())))
+    for printed, text in (("a file    name", "a file    \nname"), ("a file na界", "a file na\n界"),
+                          ("a file n 界", "a file n \n界"), ("a file    界", "a file    \n界")):
+        term.reset()
+        term.feed_data(printed.encode())
+        assert _wrapped(term, 0, 0)[0] == text
+
+
+def test_a_line_that_ends_at_the_edge_is_not_joined():
+    term = make(10, 4)
+    _allocate(term, *(n * size for n, size in zip((10, 4), term.get_cell_size())))
+    term.feed_data(b"0123456789\r\nnext")
+    assert _wrapped(term, 0, 0)[0] == "0123456789" and _wrapped(term, 0, 1)[0] == "next"
+
+
+def test_programs_that_ask_hear_of_a_dark_or_light_theme():
+    term = make()
+    replies = []
+    term.connect("reply", lambda _t, data: replies.append(data.get_data()))
+    term.set_colors(_rgba("white"), _rgba("black"), None, None)
+    term.set_colors(_rgba("black"), _rgba("white"), None, None)
+    assert replies == [], "not asked"
+    term.feed_data(b"\x1b[?2031h")
+    term.set_colors(_rgba("white"), _rgba("black"), None, None)
+    term.set_colors(_rgba("yellow"), _rgba("#101010"), None, None)   # as dark
+    term.set_colors(_rgba("black"), _rgba("white"), None, None)
+    assert replies == [b"\x1b[?997;1n", b"\x1b[?997;2n"]
+    term.feed_data(b"\x1b[?2031l")
+    term.set_colors(_rgba("white"), _rgba("black"), None, None)
+    assert len(replies) == 2
+
+
+def test_paused_progress_keeps_its_place():
+    term = make()
+    term.feed_data(b"\x1b]9;4;1;42\x07\x1b]9;4;4\x07")
+    assert term.get_progress() == 42
+    term.feed_data(b"\x1b]9;4;4;50\x07")
+    assert term.get_progress() == 50
+    term.feed_data(b"\x1b]9;4;0\x07\x1b]9;4;4\x07")
+    assert term.get_progress() == -1
+
+
 def test_shell_integration_reports_prompts_and_commands():
     term = make(40, 10)
     events = []

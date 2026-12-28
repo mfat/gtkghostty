@@ -103,6 +103,45 @@ def test_a_line_the_terminal_wrapped_is_whole(terminal):
     assert becomes(Reader(terminal).text, long.rstrip() + "\nnext")
 
 
+# After Kwi's accessibilitytest.cpp.
+@pytest.mark.parametrize("output, text", [
+    ("one\r\ntwo", "one\ntwo"),
+    ("\x1b[3CX\r\nY", "   X\nY"),
+    ("abcdef\x1b[3G\x1b[K\r\nZ", "ab\nZ"),
+    ("{full}\r\nA", "{full}\nA"),
+    ("{full}A", "{full}A"),
+    ("{most}  Z", "{most}  Z"),
+    ("{most} 界", "{most} 界"),
+    ("{most}  界", "{most}  界"),
+    ("{most}a界", "{most}a界"),
+], ids=["lines", "a gap", "erased", "a line that just fits", "wrapped", "wrapped at blanks", "wide at the edge",
+        "wide after the edge", "wide with no room"])
+def test_the_text_is_as_it_was_printed(terminal, output, text):
+    columns = terminal.get_columns()
+    parts = {"full": "a" * columns, "most": "a" * (columns - 2)}
+    terminal.feed_data(output.format(**parts).encode())
+    assert becomes(Reader(terminal).text, text.format(**parts), 3)
+
+
+def test_the_text_stays_while_lines_are_broken_anew(terminal):
+    line = "".join(f"{n:04}" for n in range(terminal.get_columns() // 4 + 4))
+    terminal.feed_data(line.encode())
+    reader = Reader(terminal)
+    assert becomes(reader.text, line)
+    columns = terminal.get_columns()
+    terminal.set_font_scale(1.5)
+    becomes(lambda: terminal.get_columns() < columns, True)
+    assert becomes(reader.text, line)
+
+
+def test_the_text_is_of_the_screen_that_is_shown(terminal):
+    terminal.feed_data(b"first\r\nsecond\x1b[?1049h\x1b[Hother")
+    reader = Reader(terminal)
+    assert becomes(reader.text, "other")
+    terminal.feed_data(b"\x1b[?1049l")
+    assert becomes(reader.text, "first\nsecond")
+
+
 def test_the_text_is_what_is_in_view(terminal):
     rows = terminal.get_rows()
     terminal.feed_data("\r\n".join(f"line {n}" for n in range(rows * 3)).encode())

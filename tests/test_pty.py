@@ -58,6 +58,16 @@ def test_output_reaches_the_terminal_and_exit_comes_last():
     assert not pty.is_running()
 
 
+@pytest.mark.skipif(WINDOWS, reason="a pseudo console draws the screen, not every byte")
+def test_all_of_a_last_long_output_arrives():
+    received = []
+    _term, pty, exits = attached([sys.executable, "-c",
+                                  "import sys; sys.stdout.buffer.write(b'x' * 2097152)"])
+    pty.connect("output", lambda _p, data: received.append(data.get_size()))
+    assert pump_until(lambda: exits)
+    assert exits == [0] and sum(received) == 2097152
+
+
 def test_typed_input_reaches_the_program():
     term, pty, exits = attached(shell("read line; echo got:$line", "set /p line=& call echo got:%line%"))
     term.paste_text("abc\n" if not WINDOWS else "abc\r")

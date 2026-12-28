@@ -8,12 +8,18 @@ The names below are those of the C API; other languages use their own spelling.
 
 - **Rectangular selection:** dragging with Control and Alt held (macOS: Option) selects a rectangle, as in Ghostty.
 - **A command's output:** Control and three clicks select it, with shell integration.
+- **Shift and a click** extend the selection made last, by words or lines if it was made so.
+- **Wrapped links:** `get_wrapped_line_at()` gives the whole line under a point, and `set_hovered_link_rows()` underlines a link over several rows.
 - **Pointer:** it shows what dragging will do while Control and Alt, or Shift, are held.
 
 ### Fixed
 
 - **Keyboard layouts:** Control with a letter works on Cyrillic, Greek, Persian and other layouts without Latin letters: Control and the key marked C is Control+C. Programs that ask for the kitty protocol's alternate keys get them.
 - **Keys:** programs that ask for all keys (the kitty protocol) are told of modifier and lock keys pressed by themselves, and of Num Lock, and with a key's release of its shifted character. F13 to F18 work also where the keyboard map names them otherwise.
+- **Themes:** programs that ask (mode 2031) are told when the background turns dark or light.
+- **Input methods:** a composition that was begun does not go on after the window lost the focus.
+- **Screen readers:** no blank too many where a wide character had no room at the end of a row.
+- **Progress reports:** a pause that says no percentage keeps the last one.
 - **Mouse:** programs are told of sideways scrolling, and of a movement once per cell instead of at every pixel.
 - **Context menu:** a click elsewhere in the window closes the menu also after one of its submenus was open.
 
