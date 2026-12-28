@@ -76,15 +76,20 @@ Remote output is untrusted. The widget answers queries only through `reply` and 
 UTF-8.
 
 - **Images (Kitty graphics):** sent inline, or through a file in the temporary directory or shared
-  memory. Reading any other file a program names stays off, so that a remote program cannot have
-  local files shown. Images over 64 megapixels are not drawn.
+  memory. Such a file has "tty-graphics-protocol" in its name, and all of `/tmp` and `/dev/shm`
+  counts as temporary. Reading any other file a program names stays off, so that a remote program
+  cannot have local files shown. Images over 64 megapixels are not drawn.
 - **Clipboard (OSC 52):** programs may *set* the clipboard or the primary selection (plain text),
   as tmux and editors do to copy over SSH; `allow-clipboard-write` turns that off. They can never
   *read* it: no read handler is registered, so a remote host cannot see what the user copied
   locally. (libghostty-vt needs a read answered synchronously, and GTK reads the system
   clipboard asynchronously.)
+- **What is on the screen and the window's title** are not told to programs that ask: a title could
+  be a command, which the answer would type.
 - **Paste** is sanitised, and bracketed when the program asks. Whether to confirm an unsafe paste
   (`paste_is_safe()`) is the embedder's decision, as is what to do with links.
+
+`tests/test_security.py` tries each of these.
 
 While a selection is dragged out, the terminal holds the program's output (up to 8 MiB) and shows
 it when the button is let go, as VTE does: what was on the screen is what gets copied.

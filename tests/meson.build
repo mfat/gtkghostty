@@ -17,7 +17,7 @@ if python.found()
   env.prepend(host_machine.system() == 'darwin' ? 'DYLD_LIBRARY_PATH' : 'LD_LIBRARY_PATH', libdirs)
   env.set('PYTHONDONTWRITEBYTECODE', '1')
 
-  names = ['accessible_widget', 'check_api', 'exports', 'pty', 'stubs', 'terminal', 'keyboard', 'input']
+  names = ['accessible_widget', 'check_api', 'exports', 'pty', 'stubs', 'terminal', 'keyboard', 'input', 'security']
   if host_machine.system() == 'darwin'
     names += 'macos_keyboard'
   endif
