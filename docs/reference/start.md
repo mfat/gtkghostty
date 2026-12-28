@@ -57,3 +57,24 @@ The widget does not need a process. For SSH, a serial port or a socket:
 
 Connect [signal@GtkGhostty.Terminal::unsafe-paste] to ask the user before a paste that could run
 commands by itself.
+
+## Opening links safely
+
+What a terminal shows can come from anywhere, another machine included, and a link can stand behind
+any text (OSC 8). So before you open what [method@GtkGhostty.Terminal.hyperlink_at] or your own search
+found:
+
+- show where a link leads, in a tooltip for example, when its text does not say so;
+- treat a `file:` link to something that can run as dangerous: show it in its folder instead. On Windows,
+  opening a program starts it;
+- refuse a `file:` link that names another machine;
+- ask before opening a kind of link you do not know.
+
+## Selecting
+
+Dragging selects, two clicks select a word and three a line. Shift and a click extend the selection.
+With Control and Alt held (macOS: Option) dragging selects a rectangle, and Control with three clicks
+selects the output of a command, if the shell marks its prompts (OSC 133).
+
+Connect [signal@GtkGhostty.Terminal::select-word] to have a double click select something else than a
+word, such as a whole link. [Moving from VTE](https://mfat.github.io/gtkghostty/FROM_VTE.html#links) has an example.

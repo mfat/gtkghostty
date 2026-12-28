@@ -594,6 +594,28 @@ def test_a_wrapped_line_is_whole():
     assert _wrapped(term, 0, 3)[1] == 2 and _wrapped(term, 0, 3)[0] == text
 
 
+def test_the_guides_example_finds_wrapped_links():
+    """The Python of docs/FROM_VTE.md, as it stands there."""
+    guide = (Path(__file__).parents[1] / "docs" / "FROM_VTE.md").read_text(encoding="utf-8")
+    example = re.search(r"```python\n(URL = .*?)```", guide, re.S).group(1)
+    term = make(10, 6)
+    _allocate(term, *(n * size for n, size in zip((10, 6), term.get_cell_size())))
+    names = {"re": re, "Gtk": Gtk, "terminal": term}
+    exec(example, names)   # connects its handlers, too
+    term.feed_data(b"see https://ab/path/to/file.html now\r\n\x1b]8;;https://cd/\x07text\x1b]8;;\x07")
+    width, height = term.get_cell_size()
+
+    def at(column, row):
+        return (column + 0.5) * width, (row + 0.5) * height
+
+    for column, row in ((4, 0), (0, 1), (1, 3)):
+        assert names["link_at"](term, *at(column, row)) == ("https://ab/path/to/file.html", (row, 4, 4, 2)), row
+    assert names["link_at"](term, *at(3, 3)) is None and names["link_at"](term, *at(0, 0)) is None
+    assert names["link_at"](term, *at(2, 4)) == ("https://cd/", (0, 0, 1, 4))
+    assert term.emit("select-word", *at(5, 1)) and term.get_selected_text() == "https://ab/path/to/file.html"
+    assert not term.emit("select-word", *at(0, 0))
+
+
 def test_blanks_where_a_line_was_wrapped_are_its_own():
     term = make(10, 4)
     _allocate(term, *(n * size for n, size in zip((10, 4), term.get_cell_size())))

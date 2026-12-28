@@ -5,7 +5,7 @@
 
 libghostty-vt is Ghostty's terminal core (MIT, stable C ABI since 1.0). Its
 build needs Zig, not a C compiler: this downloads the Zig release that
-libghostty-vt 1.0.0 requires and builds the official release tarball
+libghostty-vt 1.1.0 requires and builds the official release tarball
 offline against its dependency tarball, as upstream's
 PACKAGING-LIBGHOSTTY.md describes. Every download is pinned by SHA-256 (the
 release's SHA256SUMS is minisign-signed by Ghostty; the hashes below were
@@ -33,13 +33,13 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 RELEASE = f"https://release.files.ghostty.org/libghostty-vt/{VERSION}"
 SOURCE = (f"{RELEASE}/libghostty-vt-{VERSION}.tar.gz",
-          "4a6ef758be721923e1969e7b81b443dcc92d8dd3fb5a39600c03a8817a753676")
+          "e6bc7f1299b57c74c61fbf8d8a05cc102974d0a848731dae568bb7a362eee570")
 DEPS = (f"{RELEASE}/libghostty-vt-{VERSION}-deps.tar.gz",
-        "4d5ea5e448e4c7ea8fb55ccbaa8668f2a97d44f438cee831e2b7ecd162d85c29")
-ZIG_VERSION = "0.17.1"  # libghostty-vt 1.0.0 needs Zig 0.17.x
+        "a4165a3ad16193a0740eb77d1b1379d43cfd90f42d42a89bf74ce21794eb5ac8")
+ZIG_VERSION = "0.17.1"  # libghostty-vt 1.1.0 needs Zig 0.17.x
 ZIG = {
     "x86_64-windows": ("zip", "b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e"),
     "aarch64-windows": ("zip", "4789895bdb1e312a2ea73b2a7c0a0cc8d2ab62ba6976e834a7c54cf443377c15"),

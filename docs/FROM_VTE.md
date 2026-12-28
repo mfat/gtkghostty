@@ -84,40 +84,52 @@ Links that programs mark as such (OSC 8) are always recognised:
 | `check_hyperlink_at()` | `hyperlink_at()` |
 | `hyperlink-hover-uri-changed` | `hyperlink_at()` when the pointer moves |
 
-There is no `match_add_regex()`. Look at the line under the pointer instead, and mark what you find:
+There is no `match_add_regex()`. Look at the line under the pointer instead, and mark what you find.
+A long line takes several rows, and [method@GtkGhostty.Terminal.get_wrapped_line_at] gives all of
+them, so that a link is found whole:
 
 ```python
 URL = re.compile(r"https?://[^\s<>\"']+")
 
 def link_at(terminal, x, y):
-    """The link at a position, and its columns."""
+    """The link at a position, and its place as set_hovered_link_rows() takes it."""
     uri = terminal.hyperlink_at(x, y)
     if uri:
         _found, start, end = terminal.hyperlink_extent_at(x, y)
-        return uri, start, end
-    line, column = terminal.get_line_at(x, y)
-    for match in URL.finditer(line):
-        if match.start() <= column < match.end():
-            return match.group(), match.start(), match.end()
+        return uri, (0, start, 1, end)
+    text, row, column = terminal.get_wrapped_line_at(x, y)
+    rows = text.split("\n")   # the breaks say where a row ends; they were not printed
+    cells = [(r, c) for r, line in enumerate(rows) for c in range(len(line))]
+    for match in URL.finditer("".join(rows)):
+        if (row, column) in cells[match.start():match.end()]:
+            (first, start), (last, end) = cells[match.start()], cells[match.end() - 1]
+            return match.group(), (row - first, start, last - first + 1, end + 1)
     return None
 
 def on_motion(controller, x, y):
     terminal = controller.get_widget()
     link = link_at(terminal, x, y)
     if link:
-        terminal.set_hovered_link(y, link[1], link[2])
+        terminal.set_hovered_link_rows(y, *link[1])
     else:
         terminal.clear_hovered_link()
-    terminal.set_cursor_from_name("pointer" if link else "text")
+    terminal.set_cursor_from_name("pointer" if link else terminal.get_pointer_shape())
+
+def on_select_word(terminal, x, y):
+    """A double click on a link selects all of it."""
+    link = link_at(terminal, x, y)
+    return bool(link) and terminal.select_rows(y, *link[1])
 
 motion = Gtk.EventControllerMotion()
 motion.connect("motion", on_motion)
 terminal.add_controller(motion)
+terminal.connect("select-word", on_select_word)
 ```
 
-The positions are columns. They differ from positions in the text when there are wide characters,
-such as Chinese ones, before the link on its line. A link that goes on in the next row is found up to
-the end of the first.
+The places are columns. They differ from positions in the text when there are wide characters, such
+as Chinese ones, before the link in its row.
+
+Before you open a link, read [Opening links safely](https://mfat.github.io/gtkghostty/start.html#opening-links-safely).
 
 ## Everything else
 
@@ -137,8 +149,8 @@ the end of the first.
 
 ## Not there
 
-- Hiding the pointer while typing, bold text in bright colours, and setting which characters belong
-  to a word
+- Hiding the pointer while typing, and bold text in bright colours
+- Setting which characters belong to a word; `select-word` lets you select something else instead
 - `set_input_enabled()`: leave the pty unattached, or do not send what `input` gives
 - Unlimited history
 - Moving or resizing the window at a program's request

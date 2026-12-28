@@ -9,7 +9,7 @@ Every recipe below is run by CI or was checked in a clean container.
 Arch (`libghostty-vt`) and Fedora 46 (`libghostty-vt-devel`) have a package of it: install that and
 continue with step 2, without `PKG_CONFIG_PATH`. Elsewhere:
 
-`packaging/windows/build-libghostty-vt.py` builds libghostty-vt 1.0.0 from the official release
+`packaging/windows/build-libghostty-vt.py` builds libghostty-vt 1.1.0 from the official release
 on Linux, macOS and Windows. It downloads the Zig version the release needs, checks every
 download's SHA-256, and installs the library, headers and pkg-config file into a prefix:
 

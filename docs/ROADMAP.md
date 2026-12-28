@@ -2,7 +2,7 @@
 
 What libghostty-vt offers that gtkghostty does not use yet. It comes from comparing every function
 and option in the headers of libghostty-vt 1.0.0 with this code, in December 2026 (gtkghostty
-0.11.0). Newer versions may offer more. The order is a plan, not a promise.
+0.11.0). What 1.1.0 adds is below. The order is a plan, not a promise.
 
 Names are short: `OPT_X` is `GHOSTTY_TERMINAL_OPT_X`, and `DATA_X` is `GHOSTTY_TERMINAL_DATA_X`.
 
@@ -28,6 +28,12 @@ case-sensitive searches are gtkghostty's own and need their own list of matches.
 
 The format of snapshots is not covered by libghostty-vt's stability promise. They are for restoring
 sessions, not for keeping.
+
+## New in libghostty-vt 1.1.0
+
+- **Keys as Windows records them** (mode 9001), for programs on a pseudo console that want every key:
+  `GHOSTTY_KEY_ENCODER_OPT_WIN32_INPUT` and `ghostty_key_event_set_win32()`
+- **Programs that ask for Shift with the mouse** (XTSHIFTESCAPE): `DATA_MOUSE_SHIFT_CAPTURE`
 
 ## Smaller options
 

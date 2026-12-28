@@ -7,10 +7,10 @@
 %endif
 # The tests open windows; RHEL 10 has no X server to do that on.
 %bcond check %{undefined rhel}
-%global vt_version 1.0.0
+%global vt_version 1.1.0
 
 Name:           gtkghostty
-Version:        0.12.0
+Version:        0.13.0
 Release:        1%{?dist}
 Summary:        GTK 4 terminal widget with Ghostty's terminal core
 
@@ -102,6 +102,11 @@ xvfb-run -a meson test -C %{_vpath_builddir} --print-errorlogs
 %{_datadir}/vala/vapi/gtkghostty.*
 
 %changelog
+* Mon Dec 28 2026 mFat <mfat@users.noreply.github.com> - 0.13.0-1
+- libghostty-vt 1.1.0 where it is built in
+- Control with a letter works on layouts without Latin letters
+- Rectangular selection, wrapped links, and Shift with a click
+
 * Sat Dec 26 2026 mFat <mfat@users.noreply.github.com> - 0.12.0-1
 - Progress reports, pointer shapes and touchpad speed
 - Endless output no longer keeps the window from being drawn
