@@ -21,7 +21,8 @@ import tempfile
 # /dev/shm, for temporary, whatever folder it is given.
 PLACE = tempfile.mkdtemp(prefix="gtkghostty-security-", dir="/var/tmp" if os.path.isdir("/var/tmp") else None)
 atexit.register(shutil.rmtree, PLACE, True)
-os.environ["TMPDIR"] = tempfile.tempdir = os.path.join(PLACE, "tmp")
+tempfile.tempdir = os.path.join(PLACE, "tmp")
+os.environ.update(dict.fromkeys(("TMPDIR", "TEMP", "TMP"), tempfile.tempdir))   # the last two are Windows'
 os.mkdir(tempfile.tempdir)
 
 import gi
@@ -93,7 +94,10 @@ def test_a_file_a_program_names_is_not_read(term, files, medium):
 
 def test_nor_through_the_temporary_folder(term, files):
     link = temporary("-link")
-    os.symlink(files, link)
+    try:
+        os.symlink(files, link)
+    except OSError:
+        pytest.skip("Windows lets only some users make symbolic links")
     try:
         for path in (link, os.path.join(GLib.get_tmp_dir(), os.path.relpath(files, GLib.get_tmp_dir()))):
             answer = answers(term, image(path, "t"))
