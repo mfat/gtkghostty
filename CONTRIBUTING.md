@@ -36,7 +36,8 @@ The first setting matters: without it the keyboard tests are skipped.
 2. When CI has passed on that commit, publish a release with the tag `v<version>`. CI attaches the
    Windows zip, the Debian packages, libghostty-vt and the compatibility reports.
 3. AUR: put the checksum of the tag's source archive in the `PKGBUILD`, and push it with its
-   `.SRCINFO`. COPR: rebuild the package. APT: run the workflow of
+   `.SRCINFO`. COPR builds by itself once CI has
+   attached the files (the repository secret `COPR_WEBHOOK`). APT: run the workflow of
    [sshpilot-ppa](https://github.com/mfat/sshpilot-ppa).
 4. Point `tests/compat/baseline` at the release, and empty `tests/compat/abidiff.ignore`.
 
