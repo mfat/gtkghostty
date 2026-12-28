@@ -1069,7 +1069,21 @@ def _draw(term):
     assert done, "no frame"
 
 
-def _same_picture(terms, pieces):
+def _difference(terms):
+    """Where the pictures of two terminals of one size differ, or None."""
+    (width, height, one, stride), (*size, other, other_stride) = map(_render, terms)
+    if [width, height, stride] != [*size, other_stride]:
+        return "sizes"
+    if one == other:
+        return None
+    points = [(i % stride // 4, i // stride) for i in range(0, len(one), 4) if one[i:i + 4] != other[i:i + 4]]
+    if not points:
+        return None
+    xs, ys = zip(*points)
+    return f"{len(points)} pixels of {width}x{height}, x {min(xs)}-{max(xs)}, y {min(ys)}-{max(ys)}"
+
+
+def _assert_same_picture(terms, pieces):
     """One terminal draws after every piece, the other gets them all at once."""
     begin = b"\x1bc\x1b]104\x1b\\\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\"
     end = b"\x1b[?2026l\x1b[?25l"   # the cursor differs: one terminal has the focus
@@ -1078,8 +1092,16 @@ def _same_picture(terms, pieces):
         terms[0].feed_data(piece)
         _draw(terms[0])
     terms[1].feed_data(begin + b"".join(pieces) + end)
-    _draw(terms[1])
-    return _render(terms[0])[2] == _render(terms[1])[2]
+    # On macOS a frame may end before the window was drawn, so look more than
+    # once. A row that was missed stays as it is however often it is drawn.
+    deadline = GLib.get_monotonic_time() + 2000000
+    while True:
+        for term in terms:
+            _draw(term)
+        difference = _difference(terms)
+        if difference is None:
+            return
+        assert GLib.get_monotonic_time() < deadline, (difference, pieces)
 
 
 RED_TEXT, BLUE_BACK = "\x1b]10;#ff0000\x1b\\", "\x1b]11;#0000ff\x1b\\"
@@ -1096,7 +1118,7 @@ RED_TEXT, BLUE_BACK = "\x1b]10;#ff0000\x1b\\", "\x1b]11;#0000ff\x1b\\"
 ], ids=["text", "text restored", "background", "background, inverse", "background restored, inverse",
         "reversed screen", "palette"])
 def test_text_on_the_screen_follows_the_colours(two_terminals, pieces):
-    assert _same_picture(two_terminals, pieces)
+    _assert_same_picture(two_terminals, pieces)
 
 
 def _random_piece(rng):
@@ -1127,4 +1149,4 @@ def _random_piece(rng):
 def test_where_output_is_split_does_not_change_the_picture(two_terminals, seed):
     rng = random.Random(seed)
     pieces = [_random_piece(rng) for _ in range(rng.randint(3, 14))]
-    assert _same_picture(two_terminals, pieces), pieces
+    _assert_same_picture(two_terminals, pieces)
