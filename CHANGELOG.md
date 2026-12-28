@@ -4,8 +4,15 @@ The names below are those of the C API; other languages use their own spelling.
 
 ## Unreleased
 
+### New
+
+- **Rectangular selection:** dragging with Control and Alt held (macOS: Option) selects a rectangle, as in Ghostty.
+
 ### Fixed
 
+- **Keyboard layouts:** Control with a letter works on Cyrillic, Greek, Persian and other layouts without Latin letters: Control and the key marked C is Control+C. Programs that ask for the kitty protocol's alternate keys get them.
+- **Keys:** programs that ask for all keys (the kitty protocol) are told of modifier and lock keys pressed by themselves, and of Num Lock.
+- **Mouse:** programs are told of sideways scrolling, and of a movement once per cell instead of at every pixel.
 - **Context menu:** a click elsewhere in the window closes the menu also after one of its submenus was open.
 
 ## 0.12.0 (2026-12-26)

@@ -17,7 +17,7 @@ if python.found()
   env.prepend(host_machine.system() == 'darwin' ? 'DYLD_LIBRARY_PATH' : 'LD_LIBRARY_PATH', libdirs)
   env.set('PYTHONDONTWRITEBYTECODE', '1')
 
-  names = ['accessible_widget', 'check_api', 'exports', 'pty', 'stubs', 'terminal', 'keyboard']
+  names = ['accessible_widget', 'check_api', 'exports', 'pty', 'stubs', 'terminal', 'keyboard', 'input']
   if host_machine.system() == 'darwin'
     names += 'macos_keyboard'
   endif
@@ -28,7 +28,7 @@ if python.found()
       depends: [libgtkghostty] + gir,
       # These open windows, and a display has one focus: what is drawn and
       # where keys go depends on it.
-      is_parallel: name not in ['accessible_widget', 'keyboard', 'macos_keyboard', 'terminal'],
+      is_parallel: name not in ['accessible_widget', 'input', 'keyboard', 'macos_keyboard', 'terminal'],
       timeout: 180,
     )
   endforeach
