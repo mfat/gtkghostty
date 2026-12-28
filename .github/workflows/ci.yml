@@ -210,7 +210,11 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
           HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
-        run: brew install meson ninja pkgconf gtk4 gobject-introspection pygobject3
+        # Homebrew's python3 first: only it has PyGObject, and GetMac's Macs
+        # have another before it.
+        run: |
+          brew install meson ninja pkgconf gtk4 gobject-introspection pygobject3
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
 
       - name: Cache libghostty-vt
         id: vt-cache
