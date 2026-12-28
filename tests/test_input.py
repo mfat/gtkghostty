@@ -374,7 +374,11 @@ def test_far_columns(screen):
         # How wide a letter is depends on the system's font, and the screen may be small.
         for scale in (0.3, 0.25, 0.2, 0.15):
             wide.term.set_font_scale(scale)
-            if wait_for(lambda: wide.term.get_columns() > 230, 2):
+            wide.window.queue_resize()
+            wide.frames(5)   # it has them all at first, and loses some as the window gets its size
+            cell = wide.term.get_cell_size()[0]
+            if wide.term.get_columns() > 230 and wide.term.get_width() >= 231 * cell + 14 \
+                    and wide.window.get_width() * wide.window.get_scale_factor() <= int(xdo("getdisplaygeometry").split()[0]):
                 break
         assert wide.term.get_columns() > 230, wide.term.get_columns()
         wide.cell_width, wide.cell_height = wide.term.get_cell_size()
