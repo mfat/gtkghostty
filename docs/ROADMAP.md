@@ -20,7 +20,6 @@ case-sensitive searches are gtkghostty's own and need their own list of matches.
 
 | Feature | What it gives | In libghostty-vt |
 |---|---|---|
-| **Select a command's output** | Copy the result of a command in one step; needs shell integration | `ghostty_terminal_select_output()` |
 | **Snapshots** | Save a terminal with its text, colours, history and modes, and restore it: tabs that survive a restart or a reconnect | `ghostty_snapshot_encode()`, `ghostty_snapshot_decoder_*()`, `OPT_CONTINUATION_MAX_BYTES` |
 | **Compressed history** | Longer history in less memory | `ghostty_terminal_compress()`, `DATA_MEMORY_USAGE` |
 | **Smooth scrolling** | By pixels instead of rows | `GHOSTTY_RENDER_STATE_DATA_OVERSCAN`, `GHOSTTY_RENDER_STATE_ROW_DATA_ID` |

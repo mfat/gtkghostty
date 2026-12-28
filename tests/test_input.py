@@ -55,17 +55,18 @@ def xdo(*arguments):
 
 
 class Screen:
-    """A focused terminal of 40x10 cells and what it sent."""
+    """A focused terminal of 40x10 cells, or wider, and what it sent."""
 
-    def __init__(self):
+    def __init__(self, title=TITLE, columns=40, scale=1.0):
         self.term = GtkGhostty.Terminal()
-        self.term.set_grid_size(40, 10)
+        self.term.set_font_scale(scale)
+        self.term.set_grid_size(columns, 10)
         self.term.set_padding(7, 5)   # so that a forgotten padding shows
-        self.window = Gtk.Window(title=TITLE, decorated=False, child=self.term)
+        self.window = Gtk.Window(title=title, decorated=False, child=self.term)
         self.window.present()
         self.sent = bytearray()
         self.term.connect("input", lambda _t, data: self.sent.extend(data.get_data()))
-        self.id = xdo("search", "--sync", "--onlyvisible", "--name", TITLE).split()[0]
+        self.id = xdo("search", "--sync", "--onlyvisible", "--name", title).split()[0]
         xdo("windowfocus", "--sync", self.id)
         self.term.grab_focus()
         assert wait_for(lambda: self.window.is_active() and self.term.has_focus())
@@ -156,6 +157,32 @@ KEYS = [
     ("kitty 5, alternates", KITTY % 5, ["ctrl+shift+semicolon"], b"\x1b[59:58;6u"),
     ("kitty 25, text", KITTY % 25, ["shift+a"], b"\x1b[57441;2u\x1b[97;2;65u"),
     ("the keypad", b"", ["KP_Enter"], b"\r"),
+    ("ctrl+space", b"", ["ctrl+space"], b"\x00"),
+    ("ctrl with the right key", b"", ["Control_R+c"], b"\x03"),
+    ("ctrl+shift+backspace", b"", ["ctrl+shift+BackSpace", "ctrl+alt+shift+BackSpace"], b"\x08\x1b\x08"),
+    ("ctrl+shift and a letter or digit", b"", ["ctrl+shift+m", "ctrl+shift+2"], b"\x1b[109;6u\x1b[64;5u"),
+    ("shift+up", b"", ["shift+Up"], b"\x1b[1;2A"),
+    ("ctrl and function keys", b"", ["ctrl+67", "ctrl+68", "ctrl+69", "ctrl+71"],
+     b"\x1b[1;5P\x1b[1;5Q\x1b[13;5~\x1b[15;5~"),
+    # Their usual names on Linux are XF86Tools, XF86Launch5 and so on.
+    ("F13 to F18", b"", ["191", "192", "193", "194", "195", "196"],
+     b"\x1b[25~\x1b[26~\x1b[28~\x1b[29~\x1b[31~\x1b[32~"),
+    ("help and menu", b"", ["146", "135"], b"\x1b[28~\x1b[29~"),
+    ("modifyOtherKeys 2, more", MODIFY_OTHER, ["ctrl+p", "alt+8", "alt+Escape", "ctrl+alt+shift+BackSpace"],
+     b"\x1b[27;5;112~\x1b[27;3;56~\x1b[27;3;27~\x1b[27;8;127~"),
+    ("kitty 1, alt+backspace", KITTY % 1, ["alt+BackSpace"], b"\x1b[127;3u"),
+    ("kitty 1, DECBKM", KITTY % 1 + b"\x1b[?67h", ["BackSpace"], b"\x7f"),
+    ("kitty 1, shift+punctuation", KITTY % 1, ["shift+47"], b":"),
+    ("kitty 3, no releases of these", KITTY % 3, ["Return", "BackSpace", "Tab"], b"\r\x7f\t"),
+    ("kitty 13, shifted key", KITTY % 13, ["shift+a"], b"\x1b[57441;2u\x1b[97:65;2u"),
+    ("kitty 13, no text for Delete", KITTY % 13, ["Delete"], b"\x1b[3~"),
+    ("kitty 29, colon", KITTY % 29, ["shift+47"], b"\x1b[57441;2u\x1b[59:58;2;58u"),
+    ("kitty 29, shift+j", KITTY % 29, ["shift+j"], b"\x1b[57441;2u\x1b[106:74;2;74u"),
+    ("kitty 29, ctrl+j", KITTY % 29, ["ctrl+j"], b"\x1b[57442;5u\x1b[106;5u"),
+    ("kitty 31, enter", KITTY % 31, ["Return"], b"\x1b[13u\x1b[13;1:3u"),
+    ("kitty 31, backspace", KITTY % 31, ["BackSpace"], b"\x1b[127u\x1b[127;1:3u"),
+    ("kitty 31, DECBKM", KITTY % 31 + b"\x1b[?67h", ["BackSpace"], b"\x1b[127u\x1b[127;1:3u"),
+    ("kitty 31, ctrl", KITTY % 31, ["Control_L"], b"\x1b[57442;5u\x1b[57442;1:3u"),
 ]
 
 
@@ -180,6 +207,16 @@ LAYOUTS = [
     ("fr", "ctrl+a", b"", ["ctrl+24"], b"\x01"),
     ("de", "ctrl+z", b"", ["ctrl+29"], b"\x1a"),
     ("us(dvorak)", "ctrl+c", b"", ["ctrl+31"], b"\x03"),
+    ("ru", "ctrl+shift+c", b"", ["ctrl+shift+" + C], "\x1b[%d;5u".encode() % ord("С")),
+    ("ru", "kitty 29", KITTY % 29, ["47"], b"\x1b[1078::59;;1078u"),
+    ("ru", "kitty 29, shift", KITTY % 29, ["shift+47"], b"\x1b[57441;2u\x1b[1078:1046:59;2;1046u"),
+    ("hu", "alt", b"", ["alt+34"], b"\x1b" + "ő".encode()),
+    # A dead key (the apostrophe) composes; what ends the composition is not typed.
+    ("us(intl)", "dead key", b"", ["48", "e"], "é".encode()),
+    ("us(intl)", "dead key, backspace", b"", ["48", "BackSpace", "x"], b"x"),
+    ("us(intl)", "dead key, kitty 29", KITTY % 29, ["48", "e"], "é".encode()),
+    # GTK keeps the modifier to itself then, so Ghostty's GTK build does not tell of it either.
+    ("us(intl)", "dead key, a modifier", KITTY % 9, ["48", "Shift_L", "e"], "é".encode()),
     # AltGr is text, not Alt.
     ("de", "altgr", b"", ["ISO_Level3_Shift+24"], b"@"),
 ]
@@ -209,6 +246,69 @@ def test_num_lock_makes_the_keypad_type_digits(screen):
         assert screen.keys("Up", "a", "ctrl+c") == b"\x1b[Aa\x03", "and changes nothing else"
     finally:
         xdo("key", "Num_Lock")
+
+
+def test_the_keypad_as_programs_set_it(screen):
+    application = b"\x1b=\x1b[?1035l"   # and not digits because of Num Lock
+    xdo("key", "Num_Lock")
+    try:
+        for setup, key, expected in (
+            (b"", "87", b"1"),
+            (application, "87", b"\x1bOq"),
+            (MODIFY_OTHER, "ctrl+87", b"1"),
+            (application + MODIFY_OTHER, "ctrl+87", b"\x1bO5q"),
+            (KITTY % 29, "87", b"\x1b[57400;129;49u"),
+        ):
+            screen.start(setup)
+            assert screen.keys(key) == expected, setup
+    finally:
+        xdo("key", "Num_Lock")
+
+
+def test_caps_lock(screen):
+    xdo("key", "Caps_Lock")
+    try:
+        for setup, keys, expected in (
+            (b"", ["44", "ctrl+54"], b"J\x03"),
+            (KITTY % 29, ["44"], b"\x1b[106;65;74u"),
+        ):
+            screen.start(setup)
+            assert screen.keys(*keys) == expected, setup
+        subprocess.run(["setxkbmap", "ru"], check=True)
+        screen.start(KITTY % 29)
+        assert screen.keys("47") == b"\x1b[1078::59;65;1046u"
+    finally:
+        subprocess.run(["setxkbmap", "us"], check=True)
+        xdo("key", "Caps_Lock")
+
+
+def test_a_held_key_repeats(screen):
+    screen.start(KITTY % 11)
+    xdo("keydown", "a")
+    repeated = wait_for(lambda: b"\x1b[97;1:2u" in screen.sent)
+    xdo("keyup", "a")
+    data = screen.until_end()
+    assert repeated and re.fullmatch(rb"\x1b\[97u(\x1b\[97;1:2u)+\x1b\[97;1:3u", data), data
+    screen.start(KITTY % 1)
+    xdo("keydown", "a")
+    repeated = wait_for(lambda: b"aaa" in screen.sent)
+    xdo("keyup", "a")
+    assert repeated and not screen.until_end().strip(b"a"), "as text, where not asked for more"
+
+
+def test_a_released_key_is_the_one_that_was_pressed(screen):
+    # In a hand's order; "xdotool key" lets go of the modifier first.
+    for layout, modifier, key, expected in (
+        ("us", "Shift_L", "44", b"\x1b[57441;2u\x1b[106:74;2;74u\x1b[106:74;2:3u\x1b[57441;1:3u"),
+        ("hu", "Control_L", "34", b"\x1b[57442;5u\x1b[337::91;5u\x1b[337::91;5:3u\x1b[57442;1:3u"),
+    ):
+        subprocess.run(["setxkbmap", layout], check=True)
+        try:
+            screen.start(KITTY % 31)
+            xdo("keydown", modifier, "keydown", key, "keyup", key, "keyup", modifier)
+            assert screen.until_end() == expected
+        finally:
+            subprocess.run(["setxkbmap", "us"], check=True)
 
 
 SGR, ANY, BUTTON = b"\x1b[?1000h\x1b[?1006h", b"\x1b[?1003h\x1b[?1006h", b"\x1b[?1002h\x1b[?1006h"
@@ -244,8 +344,78 @@ def test_the_older_report_formats(screen):
     assert screen.until_end() == b"\x1b[32;5;3M\x1b[35;5;3M"
 
 
+def test_x10_reports_neither_modifiers_nor_the_wheel(screen):
+    screen.start(b"\x1b[?9h")
+    xdo(*screen.at(4, 2), "keydown", "ctrl", "click", 1, "click", 4, "keyup", "ctrl")
+    assert screen.until_end() == b"\x1b[M %#"
+
+
+def test_modifiers_and_releases_in_the_urxvt_format(screen):
+    screen.start(b"\x1b[?1000h\x1b[?1015h")
+    xdo(*screen.at(2, 3), "keydown", "ctrl", "keydown", "alt", "click", 1, "keyup", "alt", "keyup", "ctrl", "click", 3)
+    assert screen.until_end() == b"\x1b[56;3;4M\x1b[59;3;4M\x1b[34;3;4M\x1b[35;3;4M"
+
+
+def test_the_side_buttons(screen):
+    screen.start(SGR)
+    xdo(*screen.at(2, 3), "click", 8, "click", 9, "click", 10)
+    assert screen.until_end() == b"\x1b[<128;3;4M\x1b[<128;3;4m\x1b[<129;3;4M\x1b[<129;3;4m", "and not a tenth"
+    screen.start(b"\x1b[?1000h\x1b[?1005h")
+    xdo("mousedown", 8)
+    assert screen.until_end() == "\x1b[M\u00a0#$".encode()
+    xdo("mouseup", 8)
+    screen.until_end()
+
+
+def test_far_columns(screen):
+    """Past column 95 and 223, where the older formats change or end."""
+    wide = Screen("gtkghostty-input-wide", 240, 0.3)
+    try:
+        assert wait_for(lambda: wide.term.get_columns() > 230), wide.term.get_columns()
+        wide.start(b"\x1b[?1000h\x1b[?1005h")
+        xdo(*wide.at(119, 2), "mousedown", 1)
+        assert wide.until_end() == "\x1b[M \u0098#".encode()
+        xdo("mouseup", 1)
+        wide.until_end()
+        wide.start(b"\x1b[?1000h")
+        xdo(*wide.at(230, 2), "click", 1)
+        assert wide.until_end() == b"", "no room for it in one byte"
+        wide.start(SGR)
+        xdo("click", 1)
+        assert wide.until_end() == b"\x1b[<0;231;3M\x1b[<0;231;3m"
+    finally:
+        wide.window.destroy()
+        xdo("windowfocus", "--sync", screen.id)
+        assert wait_for(screen.term.has_focus)
+
+
+def test_clicks_in_pixels_count_from_the_first_cell(screen):
+    screen.start(b"\x1b[?1000h\x1b[?1016h")
+    xdo("mousemove", "--window", screen.id, 7 + 10, 5 + 20, "click", 3)
+    assert screen.until_end() == b"\x1b[<2;10;20M\x1b[<2;10;20m"
+
+
+def test_movement_outside_the_cells_counts_only_while_dragging(screen):
+    outside = ["mousemove", "--window", screen.id, 2, 2]   # in the padding
+    xdo(*screen.at(0, 0))
+    screen.until_end()
+    screen.start(ANY)
+    xdo(*screen.at(1, 1))
+    assert wait_for(lambda: bytes(screen.sent) == b"\x1b[<35;2;2M"), bytes(screen.sent)
+    xdo(*outside)
+    screen.frames(3)
+    assert screen.until_end() == b"\x1b[<35;2;2M"
+    screen.start(ANY)
+    xdo(*screen.at(1, 1), "mousedown", 1)
+    xdo(*outside)
+    screen.frames(3)
+    xdo("mouseup", 1)
+    assert screen.until_end().endswith(b"\x1b[<0;2;2M\x1b[<32;1;1M\x1b[<0;1;1m")
+
+
 def test_motion_is_reported_once_per_cell(screen):
     xdo(*screen.at(2, 2, 0.1))
+    screen.until_end()   # that movement is over
     screen.start(ANY)
     for dx in (0.3, 0.5, 0.7):
         xdo(*screen.at(3, 2, dx))
@@ -256,11 +426,11 @@ def test_motion_is_reported_once_per_cell(screen):
 
 def test_motion_in_pixels_is_reported_within_a_cell(screen):
     xdo(*screen.at(2, 2))
+    screen.until_end()
     screen.start(b"\x1b[?1003h\x1b[?1016h")
-    for dx in (0.2, 0.8):
+    for count, dx in enumerate((0.2, 0.8), 1):
         xdo(*screen.at(3, 2, dx))
-        screen.frames(3)
-    assert len(re.findall(rb"\x1b\[<35;\d+;\d+M", screen.until_end())) == 2
+        assert wait_for(lambda: len(re.findall(rb"\x1b\[<35;\d+;\d+M", screen.sent)) == count), bytes(screen.sent)
 
 
 def test_button_tracking_reports_motion_only_while_dragging(screen):
@@ -355,6 +525,76 @@ def drag(screen, setup, start, end, clicks=1, held=()):
 def test_selecting_with_the_mouse(screen, start, end, clicks, text):
     drag(screen, TEXT, start, end, clicks)
     assert selected(screen) == text
+
+
+def test_dragging_past_the_top_scrolls_and_selects(screen):
+    history = b"".join(b"line %d\r\n" % n for n in range(60)) + b"end"
+    adjustment = screen.term.get_vadjustment()
+    screen.start(history)
+    before = adjustment.get_value()
+    xdo(*screen.at(39, 5, 0.9), "mousedown", 1)
+    xdo("mousemove", "--window", screen.id, 10, 1)
+    scrolled = wait_for(lambda: adjustment.get_value() <= before - 5)
+    xdo("mouseup", 1)
+    screen.until_end()
+    assert scrolled
+    lines = selected(screen).splitlines()
+    assert len(lines) > 10 and lines[-1] == "line 56" and lines[1:] == [f"line {n}" for n in range(57 - len(lines) + 1, 57)]
+
+
+def test_clicks_apart_are_single_clicks(screen):
+    drag(screen, TEXT, (0, 0), (0, 0))
+    xdo(*screen.at(8, 0), "click", 1)
+    screen.until_end()
+    assert not screen.term.has_selection(), "too far from the last one"
+    settings = Gtk.Settings.get_default()
+    settings.props.gtk_double_click_time = 1
+    try:
+        drag(screen, TEXT, (5, 0), (5, 0), clicks=1)
+        screen.frames(3)
+        xdo("click", 1)
+        screen.until_end()
+        assert not screen.term.has_selection(), "too late after the last one"
+    finally:
+        settings.reset_property("gtk-double-click-time")
+    drag(screen, TEXT, (5, 0), (5, 0))
+    screen.term.feed_data(b"\x1b[?1049h\x1b[Hother screen")
+    xdo("click", 1)
+    screen.until_end()
+    assert not screen.term.has_selection(), "on another screen than the last one"
+
+
+def test_double_click_drag_from_a_blank_selects_whole_words(screen):
+    drag(screen, b"hello\x1b[11Gworld", (7, 0), (12, 0), clicks=2)
+    assert selected(screen) == "world"
+
+
+def test_control_and_three_clicks_select_a_commands_output(screen):
+    prompt = b"\x1b]133;A\x07$ \x1b]133;B\x07%s\r\n\x1b]133;C\x07%s\x1b]133;D;0\x07"
+    drag(screen, prompt % (b"ls", b"one\r\ntwo\r\n") + prompt % (b"pwd", b"/home\r\n"), (1, 1), (1, 1), 3, ["ctrl"])
+    assert selected(screen) == "one\ntwo"
+
+
+def test_the_pointer_shows_what_dragging_will_do(screen):
+    def pointer():
+        return screen.term.get_cursor().get_name()
+
+    screen.start()
+    xdo(*screen.at(4, 2))
+    screen.until_end()
+    assert pointer() == "text"
+    xdo("keydown", "ctrl", "keydown", "alt")
+    crosshair = wait_for(lambda: pointer() == "crosshair")
+    xdo("keyup", "alt", "keyup", "ctrl")
+    assert crosshair, "a rectangle"
+    assert wait_for(lambda: pointer() == "text")
+    screen.start(SGR + b"\x1b]22;default\x07")
+    assert pointer() == "default"
+    xdo("keydown", "shift")
+    text = wait_for(lambda: pointer() == "text")
+    xdo("keyup", "shift")
+    assert text, "selects, though the program has the mouse"
+    assert wait_for(lambda: pointer() == "default")
 
 
 def test_selecting_a_rectangle(screen):
