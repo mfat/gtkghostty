@@ -9,10 +9,12 @@ GI_TYPELIB_PATH, the library on LD_LIBRARY_PATH and a display (Xvfb is fine).
 from __future__ import annotations
 
 import base64
+import random
 import re
 from pathlib import Path
 
 import gi
+import pytest
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("GtkGhostty", "1")
@@ -1036,3 +1038,93 @@ def test_unsafe_pastes_ask_the_host_first():
     assert paste("a\nb")[0] == []
     assert paste("a\x1b[201~b") == (["a\x1b[201~b"], b"")
     window.destroy()
+
+
+# Rows are drawn again only when they changed. Whatever a program does, the
+# picture must be the one a terminal shows that gets the same output at once.
+
+@pytest.fixture(scope="module")
+def two_terminals():
+    terms = [make(24, 8), make(24, 8)]
+    box = Gtk.Box()
+    for term in terms:
+        term.set_cursor_blink(False)
+        term.set_size_request(300, 200)
+        box.append(term)
+    window = Gtk.Window(child=box)
+    window.present()
+    assert _wait(lambda: all(term.get_mapped() and term.get_width() > 0 for term in terms))
+    yield terms
+    window.destroy()
+
+
+def _draw(term):
+    """Wait until the terminal was drawn once more."""
+    drawn = []
+    clock = term.get_frame_clock()
+    handler = clock.connect("after-paint", lambda _clock: drawn.append(True))
+    term.queue_draw()
+    done = _wait(lambda: drawn)
+    clock.disconnect(handler)
+    assert done, "no frame"
+
+
+def _same_picture(terms, pieces):
+    """One terminal draws after every piece, the other gets them all at once."""
+    begin = b"\x1bc\x1b]104\x1b\\\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\"
+    end = b"\x1b[?2026l\x1b[?25l"   # the cursor differs: one terminal has the focus
+    pieces = [piece.encode() for piece in pieces]
+    for piece in [begin, *pieces, end]:
+        terms[0].feed_data(piece)
+        _draw(terms[0])
+    terms[1].feed_data(begin + b"".join(pieces) + end)
+    _draw(terms[1])
+    return _render(terms[0])[2] == _render(terms[1])[2]
+
+
+RED_TEXT, BLUE_BACK = "\x1b]10;#ff0000\x1b\\", "\x1b]11;#0000ff\x1b\\"
+
+
+@pytest.mark.parametrize("pieces", [
+    ["hello", RED_TEXT],
+    [RED_TEXT, "hello", "\x1b]110\x1b\\"],
+    ["hello", BLUE_BACK],
+    ["\x1b[7mhello", BLUE_BACK],
+    [BLUE_BACK, "\x1b[7mhello", "\x1b]111\x1b\\"],
+    ["hello", "\x1b[?5h"],
+    ["\x1b[31mhello", "\x1b]4;1;#00ff00\x1b\\"],
+], ids=["text", "text restored", "background", "background, inverse", "background restored, inverse",
+        "reversed screen", "palette"])
+def test_text_on_the_screen_follows_the_colours(two_terminals, pieces):
+    assert _same_picture(two_terminals, pieces)
+
+
+def _random_piece(rng):
+    """Some output. No combining character begins a piece: libghostty-vt 1.1.0
+    does not mark the row of one that comes later than its letter."""
+    text = "".join(rng.choice("abc 漢éب🧪❤─█") for _ in range(rng.randint(1, 12)))
+    colour = f"#{rng.randrange(1 << 24):06x}"
+    return rng.choice([
+        text, text, text,
+        f"\x1b[{rng.randint(1, 8)};{rng.randint(1, 24)}H",
+        f"\x1b[{rng.randint(1, 5)}{rng.choice('ABCDEFGLMPX@STbIZ')}",
+        f"\x1b[{rng.randint(0, 2)}{rng.choice('JK')}",
+        f"\x1b[{rng.choice(['0', '1', '3', '4', '7', '31', '44', '38;2;9;200;30', '4:3', '8', '9', '53'])}m",
+        "\r\n" * rng.randint(1, 4),
+        rng.choice(["\r", "\b", "\t", "\x1bM", "\x1bD", "\x1bE", "\x1b7", "\x1b8", "\x1b#8"]),
+        f"\x1b[{rng.randint(1, 4)};{rng.randint(5, 8)}r",
+        f"\x1b[?{rng.choice([5, 6, 7, 25, 47, 1047, 1049, 69, 2026])}{rng.choice('hl')}",
+        f"\x1b[4{rng.choice('hl')}",
+        f"\x1b]8;;{rng.choice(['', 'http://x.y/1', 'http://x.y/2'])}\x1b\\",
+        f"\x1b]4;{rng.randint(1, 7)};{colour}\x1b\\",
+        f"\x1b]1{rng.randint(0, 2)};{colour}\x1b\\",
+        rng.choice(["\x1b]104\x1b\\", "\x1b]110\x1b\\", "\x1b]111\x1b\\"]),
+        "\x1b(0qqx\x1b(B",
+    ])
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_where_output_is_split_does_not_change_the_picture(two_terminals, seed):
+    rng = random.Random(seed)
+    pieces = [_random_piece(rng) for _ in range(rng.randint(3, 14))]
+    assert _same_picture(two_terminals, pieces), pieces

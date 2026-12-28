@@ -2,6 +2,13 @@
 
 The names below are those of the C API; other languages use their own spelling.
 
+## Unreleased
+
+### Fixed
+
+- **Colours:** text already on the screen follows when a program changes the default text or background colour (OSC 10 and 11).
+- **Keys:** programs that ask for key releases (the kitty protocol) are told of the release of keys held while the focus goes elsewhere. Their next press was reported as a repeat.
+
 ## 0.13.0 (2026-12-28)
 
 ### New

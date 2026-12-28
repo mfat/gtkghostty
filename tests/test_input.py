@@ -755,3 +755,31 @@ def test_focus_is_reported_when_asked(screen):
     xdo("windowfocus", "--sync", screen.id)
     assert wait_for(lambda: bytes(screen.sent) == b"\x1b[O\x1b[I"), bytes(screen.sent)
     other.destroy()
+
+
+def test_keys_held_while_the_focus_goes_are_released(screen):
+    other = Gtk.Window(title="gtkghostty-input-other", child=Gtk.Entry())
+    screen.start(KITTY % 11 + b"\x1b[?1004h")   # all keys, with their releases
+    other.present()
+    other_id = xdo("search", "--sync", "--onlyvisible", "--name", "gtkghostty-input-other").split()[0]
+    xdo("windowfocus", "--sync", screen.id)
+    assert wait_for(screen.term.has_focus)
+    screen.sent.clear()
+    try:
+        xdo("keydown", "shift", "keydown", "a")
+        pressed = b"\x1b[57441;2u\x1b[97;2u"
+        assert wait_for(lambda: bytes(screen.sent).startswith(pressed)), bytes(screen.sent)
+        xdo("windowfocus", "--sync", other_id)
+        assert wait_for(lambda: screen.sent.endswith(b"\x1b[O")), bytes(screen.sent)
+        # Autorepeat may have come in between; the last pressed goes first.
+        after = bytes(screen.sent)[len(pressed):].replace(b"\x1b[97;2:2u", b"")
+        assert after == b"\x1b[97;2:3u\x1b[57441;1:3u\x1b[O"
+    finally:
+        xdo("keyup", "a", "keyup", "shift")
+    screen.sent.clear()
+    xdo("windowfocus", "--sync", screen.id)
+    assert wait_for(lambda: bytes(screen.sent) == b"\x1b[I"), bytes(screen.sent)
+    xdo("key", "a")
+    assert wait_for(lambda: screen.sent.endswith(b":3u")), bytes(screen.sent)
+    assert bytes(screen.sent) == b"\x1b[I\x1b[97u\x1b[97;1:3u"   # a press, not a repeat
+    other.destroy()
