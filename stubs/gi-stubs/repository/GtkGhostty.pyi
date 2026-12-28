@@ -142,6 +142,7 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.AccessibleText, Gtk.Buildable, Gt
     def search_find(self, backwards: bool) -> bool: """Finds the next hit after (or before) the previous one, wrapping around, selects it and scrolls it into view."""
     def search_set_pattern(self, pattern: typing.Optional[str], regex: bool, case_sensitive: bool) -> bool: """Starts a search; search_find() then goes from hit to hit."""
     def select_all(self) -> None: """Selects the whole screen, history included."""
+    def select_rows(self, y: float, rows_before: int, start_column: int, rows: int, end_column: int) -> bool: """Selects text by its place, which is given as to set_hovered_link_rows()."""
     def set_backspace_binding(self, binding: EraseBinding) -> None: """Sets the Terminal 'backspace-binding' property."""
     def set_colors(self, foreground: typing.Optional[Gdk.RGBA], background: typing.Optional[Gdk.RGBA], cursor: typing.Optional[Gdk.RGBA], palette: typing.Optional[typing.Sequence[Gdk.RGBA]]) -> None: """Sets the theme. These are defaults: programs can still change colours with OSC sequences, as in other terminals."""
     def set_context_menu_model(self, model: typing.Optional[Gio.MenuModel]) -> None: """Sets the Terminal 'context-menu-model' property."""
@@ -180,6 +181,8 @@ class Terminal(Gtk.Widget, Gtk.Accessible, Gtk.AccessibleText, Gtk.Buildable, Gt
     def connect(self, detailed_signal: typing.Literal["notification"], handler: typing.Callable[[Terminal, typing.Optional[str], typing.Optional[str]], typing.Any], *args: typing.Any) -> int: ...
     @typing.overload
     def connect(self, detailed_signal: typing.Literal["reply"], handler: typing.Callable[[Terminal, GLib.Bytes], typing.Any], *args: typing.Any) -> int: ...
+    @typing.overload
+    def connect(self, detailed_signal: typing.Literal["select-word"], handler: typing.Callable[[Terminal, float, float], bool], *args: typing.Any) -> int: ...
     @typing.overload
     def connect(self, detailed_signal: typing.Literal["selection-changed"], handler: typing.Callable[[Terminal], typing.Any], *args: typing.Any) -> int: ...
     @typing.overload

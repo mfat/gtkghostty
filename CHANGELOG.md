@@ -10,6 +10,7 @@ The names below are those of the C API; other languages use their own spelling.
 - **A command's output:** Control and three clicks select it, with shell integration.
 - **Shift and a click** extend the selection made last, by words or lines if it was made so.
 - **Wrapped links:** `get_wrapped_line_at()` gives the whole line under a point, and `set_hovered_link_rows()` underlines a link over several rows.
+- **Double clicks:** `select-word` lets the application select more than a word, a whole link for example, with `select_rows()`.
 - **Pointer:** it shows what dragging will do while Control and Alt, or Shift, are held.
 
 ### Fixed

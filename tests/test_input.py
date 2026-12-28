@@ -617,6 +617,39 @@ def test_the_pointer_shows_what_dragging_will_do(screen):
     assert wait_for(lambda: pointer() == "default")
 
 
+def test_the_application_can_say_what_a_double_click_selects(screen):
+    asked = []
+
+    def select(term, x, y):
+        column = int((x - 7) / screen.cell_width)
+        asked.append(column)
+        return column == 6 and term.select_rows(y, 0, 4, 2, 6)
+
+    handler = screen.term.connect("select-word", select)
+    try:
+        text = b"see " + b"x-y:" * 9 + b"abcdef end"   # 40 columns, then 10
+        drag(screen, text, (6, 0), (6, 0), clicks=1)
+        assert asked == []
+        drag(screen, text, (6, 0), (6, 0), clicks=2)
+        assert asked == [6] and selected(screen) == "x-y:" * 9 + "abcdef"
+        shift_click(screen, 9, 1)
+        assert selected(screen).endswith("abcdef end"), "and goes on from there"
+        drag(screen, text, (6, 0), (1, 0), clicks=2)
+        assert selected(screen) == "see " + "x-y:" * 9 + "abcdef", "nor does dragging away break it"
+        drag(screen, text, (6, 0), (12, 0), clicks=2)
+        assert selected(screen) == "x-y:" * 9 + "abcdef"
+        drag(screen, text, (8, 1), (8, 1), clicks=2)
+        assert asked[-1] == 8 and selected(screen).endswith("end")
+        drag(screen, text, (6, 0), (6, 0), clicks=3)
+        assert selected(screen) == text.decode()
+        drag(screen, text, (30, 0), (30, 0), clicks=2)
+        assert asked[-1] == 30 and selected(screen) in ("x-y", "x", "y")
+        for place in ((99, 0, 1, 5), (0, 5, 1, 5), (0, 0, 0, 5), (0, 40, 1, 40), (0, 0, 1, 41)):
+            assert not screen.term.select_rows(10, *place), place
+    finally:
+        screen.term.disconnect(handler)
+
+
 def shift_click(screen, *cell):
     screen.sent.clear()
     xdo("keydown", "shift", *screen.at(*cell), "click", 1, "keyup", "shift")
