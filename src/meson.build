@@ -20,6 +20,7 @@ public_headers = files('gtkghostty.h', 'gtk-ghostty-terminal.h', 'gtk-ghostty-pt
 
 sources = files(
   'gtk-ghostty-terminal.c',
+  'gtk-ghostty-render.c',
   'gtk-ghostty-accessible.c',
   'gtk-ghostty-pty.c',
   'gtk-ghostty-tables.c',
