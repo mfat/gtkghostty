@@ -10,7 +10,7 @@
 %global vt_version 1.1.0
 
 Name:           gtkghostty
-Version:        0.13.0
+Version:        0.14.0
 Release:        1%{?dist}
 Summary:        GTK 4 terminal widget with Ghostty's terminal core
 
@@ -102,6 +102,11 @@ xvfb-run -a meson test -C %{_vpath_builddir} --print-errorlogs
 %{_datadir}/vala/vapi/gtkghostty.*
 
 %changelog
+* Tue Dec 29 2026 mFat <mfat@users.noreply.github.com> - 0.14.0-1
+- Pastes say whether the program took them, and paste_line() adds Enter
+- Text on the screen follows changed default colours
+- Held keys are released when the focus goes
+
 * Mon Dec 28 2026 mFat <mfat@users.noreply.github.com> - 0.13.0-1
 - libghostty-vt 1.1.0 where it is built in
 - Control with a letter works on layouts without Latin letters
