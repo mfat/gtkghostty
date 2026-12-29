@@ -356,7 +356,7 @@ def test_a_paste_says_whether_it_was_taken(tmp_path):
     go = tmp_path / "go"
     term, pty, exits = attached(["/bin/sh", "-c", f"stty raw -echo; echo ready; "
                                  f"until [ -e '{go}' ]; do sleep 0.1; done; "
-                                 "echo got-$(head -c $(cat '" + str(go) + "') | tr -cd '\\r' | wc -c)"])
+                                 "echo got-$(head -c $(cat '" + str(go) + "') | tr -cd '\\r' | wc -c | tr -d ' ')"])
     assert pump_until(lambda: "ready" in term.get_text())
     line = "x" * (1 << 20)
     lines = 0
