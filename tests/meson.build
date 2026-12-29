@@ -5,9 +5,17 @@ test('accessible',
   executable('test-accessible', 'test_accessible.c', dependencies: [gtk, libghostty_vt]),
 )
 
+# The other tests use the library from Python, through its typelib.
+if not get_option('introspection')
+  warning('Only the accessible test is run: the others need -Dintrospection=true')
+  subdir_done()
+endif
+
 python = import('python').find_installation('python3', modules: ['gi', 'pytest'], required: false)
 
-if python.found()
+if not python.found()
+  warning('Only the accessible test is run: the others need Python 3 with PyGObject (gi) and pytest')
+else
   env = environment()
   env.prepend('GI_TYPELIB_PATH', meson.project_build_root() / 'src')
   libdirs = [meson.project_build_root() / 'src']

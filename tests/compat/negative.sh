@@ -10,7 +10,7 @@ build=$(cd "${1:-$here/_build}" && pwd)
 work=$(mktemp -d)
 broken() { # name, sed expression
   mkdir "$work/$1"
-  cp -R "$here/meson.build" "$here/meson_options.txt" "$here/COPYING" "$here/src" "$work/$1/"
+  cp -R "$here/meson.build" "$here/meson_options.txt" "$here/COPYING" "$here/src" "$here/tests" "$work/$1/"
   sed -i -E "$2" "$work/$1"/src/*.[ch]
   if diff -r "$here/src" "$work/$1/src" >/dev/null; then echo "FAILED: $1 changed nothing"; return 1; fi
   { meson setup -Dintrospection=false "$work/$1/_b" "$work/$1" && meson compile -C "$work/$1/_b"; } \
