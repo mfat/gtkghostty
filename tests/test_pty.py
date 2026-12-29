@@ -351,6 +351,41 @@ def test_input_is_refused_not_dropped_when_too_much_waits(tmp_path):
     assert not pty.write_data(b"x")   # the program is gone
 
 
+@pytest.mark.skipif(WINDOWS, reason="stty and wc are POSIX")
+def test_a_paste_says_whether_it_was_taken(tmp_path):
+    go = tmp_path / "go"
+    term, pty, exits = attached(["/bin/sh", "-c", f"stty raw -echo; echo ready; "
+                                 f"until [ -e '{go}' ]; do sleep 0.1; done; "
+                                 "echo got-$(head -c $(cat '" + str(go) + "') | tr -cd '\\r' | wc -c)"])
+    assert pump_until(lambda: "ready" in term.get_text())
+    line = "x" * (1 << 20)
+    lines = 0
+    while term.paste_line(line):   # until it is refused, wherever in a line the limit is
+        lines += 1
+        assert lines < 40
+    assert lines >= 16
+    assert not term.paste_text("x") and not term.paste_line("")
+    assert term.paste_text("")     # nothing to refuse
+    # A handler that sends something itself does not hide the refusal.
+    term.connect("input", lambda t, data: data.get_data() == b"a" and t.paste_text(""))
+    assert not term.paste_text("a")
+    (tmp_path / "new").write_text(str(lines * (len(line) + 1)))
+    (tmp_path / "new").rename(go)
+    assert pump_until(lambda: exits, 60)
+    # What was refused left nothing behind: every line that arrived has its Enter.
+    assert f"got-{lines}" in term.get_text()
+    assert not term.paste_text("x")   # the program is gone
+
+
+def test_a_paste_without_a_pty_is_taken():
+    term, sent = GtkGhostty.Terminal(), []
+    term.connect("input", lambda _t, data: sent.append(data.get_data()))
+    assert term.paste_text("one") and term.paste_line("two") and term.paste_line("")
+    term.feed_data(b"\x1b[?2004h")
+    assert term.paste_line("three")
+    assert sent == [b"one", b"two\r", b"\r", b"\x1b[200~three\x1b[201~\r"]
+
+
 # Counts what arrives up to a "Z", from the console in raw mode.
 WINDOWS_READER = """
 import ctypes, msvcrt, sys

@@ -1,3 +1,9 @@
 # Intentional ABI changes since the baseline release, each with its reason.
 # Empty this when the baseline moves on. Never add an entry only to make the
 # check pass: docs/API_STABILITY.md says what may change.
+
+# 0.14: paste_text() returned nothing and now says whether the text was taken.
+# A program compiled for the old one ignores the result.
+[suppress_function]
+  name = gtk_ghostty_terminal_paste_text
+  change_kind = function-subtype-change

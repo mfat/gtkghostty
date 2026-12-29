@@ -4,6 +4,10 @@ The names below are those of the C API; other languages use their own spelling.
 
 ## Unreleased
 
+### New
+
+- **Pastes:** `paste_text()` says whether the program's pty took the text, as `gtk_ghostty_pty_write()` does. `paste_line()` presses Enter after it: the program gets both or neither.
+
 ### Fixed
 
 - **Colours:** text already on the screen follows when a program changes the default text or background colour (OSC 10 and 11).
